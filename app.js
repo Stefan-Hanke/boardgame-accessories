@@ -274,6 +274,7 @@ function render() {
     ${chk("coin.pins.on", "Löcher für Filament-Passstifte (Ø 1,75)")}<p class="hint">Steg und Fase haben 45°, deshalb druckt alles ohne Stützen. Klemmt es, Spiel erhöhen.</p>`);
   h += sec("scheibe", "Stahlscheibe (Gewicht)", washerForm());
   h += sec("farben", "Farben", `<div class="row2"><div class="f"><label for="c-field">Feld (Relief-Seite)</label><input id="c-field" type="color" data-p="colors.field" value="${esc(cfg.colors.field)}"></div><div class="f"><label for="c-print">Druckfläche</label><input id="c-print" type="color" data-p="colors.print" value="${esc(cfg.colors.print)}"></div></div>`);
+  h += sec("tipps", "Drucktipps", tipsHTML());
   h += sec("export", "Export", `${chk("tray.on", "UV-Druckschablone mitliefern")}${cfg.tray.on ? `<div class="row2">${num("tray.nx", "Taschen links–rechts", { step: 1, min: 1, max: 10, unit: "" })}${num("tray.ny", "Taschen vorne–hinten", { step: 1, min: 1, max: 10, unit: "" })}</div>` : ""}
     <label class="check"><input type="checkbox" id="expall" ${exp.all ? "checked" : ""}>Alle Werte exportieren (sonst nur Vorschau-Wert)</label>
     <button type="button" class="btn main" data-act="zip">ZIP mit STL-Dateien speichern</button><p class="hint" id="exphint">Enthält Rand, Avers, Revers je Wert, Druckvorlagen und eine Anleitung.</p>`);
@@ -381,6 +382,45 @@ const REF_COINS = [
   { n: "£2 (UK)", g: 12.0, d: 28.4, t: 2.50 },
 ];
 const fx = v => String(+(+v).toFixed(2)).replace(".", ",");
+// ---- Drucktipps: eine Quelle für Seite und LIESMICH, abhängig von den Einstellungen ----
+function printTips() {
+  const n2 = String(cfg.print?.nozzle) === "0.2", lh = n2 ? "0,08–0,1" : "0,12", edgeT = cfg.edge.mode === "text";
+  const uv = ["avers", "revers"].filter(s => cfg[s].mode === "print"), rel = ["avers", "revers"].filter(s => cfg[s].mode !== "print");
+  const P = core ? core.plan(cfg) : null, ws = P && P.per.some(Boolean), hw = cfg.hole?.on && cfg.hole.shape === "washer";
+  const fz = P ? fx(P.c.fieldZ + 0.02) : "–", side = s => s === "avers" ? "Avers" : "Revers";
+  return [
+    ["Slicer (Bambu Studio / OrcaSlicer)", [
+      "Wandgenerator auf <b>Arachne</b> stellen (Prozess → Qualität → Wandgenerator). Arachne passt die Linienbreite an und füllt schmale Buchstabenstriche, statt sie wegzulassen oder mit Lücken zu drucken. Bambu Studio steht ab Werk auf Classic, OrcaSlicer auf Arachne.",
+      `Die Prüfung im Konfigurator rechnet mit den Arachne-Grenzen: Details unter ${fx(0.85 * (n2 ? 0.2 : 0.4))} mm (85 % der Düse) druckt Arachne nur als eine dünne Linie, unter ${fx(0.25 * (n2 ? 0.2 : 0.4))} mm (25 %) fallen sie weg.`,
+      "Elefantenfuß-Kompensation eingeschaltet lassen (Standard 0,15 mm) – sonst wird die unterste Schicht breiter und die Hälften klemmen im Rand.",
+      "Füllung 100 % oder so viele Wände/Deckschichten, dass alles massiv wird – die Teile sind dünn, der Unterschied ist klein, und die Münze wiegt dann so viel wie unter „Werte &amp; Größen“ berechnet.",
+      `Düse ${n2 ? "0,2" : "0,4"} mm, Schichthöhe ${lh} mm für Hälften${edgeT ? " und Rand" : ""}.${n2 ? " Mit 0,2er-Düse nur normales oder mattes PLA, kein CF, Glitzer oder Holz." : ""}`,
+    ]],
+    ["Rand", [
+      "Flach liegend drucken, so wie die Datei kommt. Der V-Steg innen hat 45°-Flanken und braucht keine Stützen.",
+      edgeT ? `Kantentext („${esc(cfg.edge.text)}“): ${lh} mm Schichthöhe – die Buchstaben auf der senkrechten Kante entstehen Schicht für Schicht. Naht auf „Ausgerichtet“ oder „Hinten“, damit sie nicht quer durch die Schrift springt.` : "Riffelung bzw. glatte Kante: 0,2 mm Schichthöhe reicht.",
+    ]],
+    ...(rel.length ? [[`Relief-Hälften (${rel.map(side).join(", ")})`, [
+      "Rückseite aufs Bett, Relief zeigt nach oben – die Dateien liegen schon richtig.",
+      `Zweifarbig: Filamentwechsel ab ${fz} mm Höhe (Relief, Rahmen, Schrift in der Metallfarbe).`,
+      ws ? "Die Decke über der Scheibentasche wird gebrückt – Standard-Brückeneinstellungen reichen, die Decke ist mindestens 0,6 mm dick." : null,
+    ].filter(Boolean)]] : []),
+    ...(uv.length ? [[`UV-Hälften (${uv.map(side).join(", ")})`, [
+      "Druckfläche liegt auf dem Bett: glatte Platte ergibt eine glatte Fläche für den UV-Druck, Texturplatte eine feine Struktur.",
+      "Erste Schicht langsam und sauber – sie ist später die sichtbare Seite. Bett vorher entfetten, keine Klebestift-Reste.",
+      ws ? "Die Scheibentasche liegt dabei oben, es wird nichts gebrückt." : null,
+      "Vor dem Zusammenbau bedrucken; in der Schablone liegt die Hälfte Druckfläche nach oben, Motiv-Oberkante zum Pfeil OBEN.",
+    ].filter(Boolean)]] : []),
+    ["Zusammenbau", [
+      hw ? "Stahlscheibe mit leichtem Druck in die Tasche drücken – die Rippen zentrieren sie. Keine Passstifte: Avers und Revers beim Kleben nach Augenmaß ausrichten." : (cfg.coin.pins.on ? `Passstifte: 1,75-mm-Filament in ${fx(2 * cfg.coin.pins.depth - 0.2)} mm lange Stücke schneiden.` : null),
+      ws && !hw ? "Stahlscheibe entfetten und in die Ringtasche legen; ein Tropfen Kleber verhindert Klappern." : null,
+      "Erst einen Wert komplett drucken und die Passung prüfen. Klemmt es, „Spiel radial“ etwas erhöhen, wackelt es, verringern.",
+      "Kleben mit Sekundenkleber (dünn, sparsam) auf der Rückseite der Hälfte.",
+    ].filter(Boolean)],
+  ];
+}
+const tipsHTML = () => printTips().map(([t, items]) => `<p class="tiph">${t}</p><ul class="tips">${items.map(i => `<li>${i}</li>`).join("")}</ul>`).join("");
+const tipsText = noAssembly => printTips().filter(([t]) => !(noAssembly && t === "Zusammenbau")).map(([t, items]) => `${t}\n${items.map(i => "- " + i.replace(/<[^>]+>/g, "").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&")).join("\n")}`).join("\n\n");
 function wtCompare() {
   const d = dens(), ok = WT.key === wkey(), own = [];
   cfg.values.forEach((v, i) => { const x = ok ? WT.v[i] : null; if (x && !x.err) own.push({ own: true, n: `Wert ${v.v}`, g: x.cm3 * d + x.st, d: +v.d, t: last?.coin?.T }); });
@@ -464,13 +504,8 @@ ${(() => { const d = dens(), ok = WT.key === wkey(), rows = list.map(i => { cons
   return rows.length ? `Gewicht je Münze (Kunststoff massiv mit ${String(d).replace(".", ",")} g/cm³ – Slicer meist 0–5 % weniger; Stahl aus den Scheibenmaßen, 7,85 g/cm³):\n${rows.join("\n")}\nZum Vergleich: ${REF_COINS.map(r => `${r.n} ${fx(r.g)} g`).join(" · ")} · Cartwheel-Penny 1797 28,35 g\n\n` : ""; })()}${(() => { const P = core.plan(cfg), used = {}; list.forEach(i => { const w = P.per[i]; if (w) used[w.key] = (used[w.key] || 0) + 1; });
   const k = Object.keys(used); if (!k.length) return "";
   const n = String(cfg.washer.count) === "2" ? 2 : 1;
-  return `Stahlscheibe (Gewicht) – je Münze ${n} Stück, HORNBACH:\n` + list.map(i => { const w = P.per[i]; return w ? `- Wert ${cfg.values[i].v}: ${w.name} (Art.-Nr. ${w.art}${w.price ? ", " + w.price : ""}) – ${de(washerMass(w), 2)} g je Stück` : `- Wert ${cfg.values[i].v}: keine`; }).join("\n") + `\n  Ringtasche je Hälfte ${(P.per.find(Boolean).p).toFixed(2)} mm hoch (oben–unten), Münze ${P.c.T.toFixed(2)} mm dick.\n  Relief-Seiten: die Decke der Tasche wird gebrückt (Bambu-Standard). UV-Seiten: Tasche liegt oben, keine Brücke.\n  Scheibe vor dem Zusammenbau entfetten; ein Tropfen Kleber verhindert Klappern.\n\n`; })()}Drucken
-${String(cfg.print?.nozzle) === "0.2" ? `- Alle Teile stützenfrei. Ausgelegt für 0,2er-Düse: Hälften mit 0,2er-Düse und 0,08–0,1 mm Schichthöhe (normales oder mattes PLA,
-  kein CF/Glitzer/Holz). Rand ohne Kantentext und Schablone gehen auch mit 0,4er-Düse.` : "- Alle Teile stützenfrei. Ausgelegt für 0,4er-Düse: Hälften mit 0,12 mm Schichthöhe."}${cfg.edge.mode === "text" ? `\n- Rand mit Kantentext („${cfg.edge.text}“, ${cfg.edge.raised ? "erhaben" : "vertieft"}): ${String(cfg.print?.nozzle) === "0.2" ? "0,2er-Düse, 0,08 mm Schichthöhe." : "ebenfalls 0,12 mm Schichthöhe."}` : ""}
-- Zweifarbig: bei den Hälften Filamentwechsel ab ${(core.plan(cfg).c.fieldZ + 0.02).toFixed(2)} mm – Relief/Rahmen in der Metallfarbe.
-- UV-Seiten: Druckfläche liegt auf dem Bett – glatte Platte = glatte Fläche, Texturplatte = Struktur.
-  Die Scheibentasche liegt dabei oben, es wird nichts gebrückt. Vor dem Zusammenbau bedrucken;
-  in der Schablone liegt die Hälfte Druckfläche nach oben, Motiv-Oberkante zum Pfeil OBEN.
+  return `Stahlscheibe (Gewicht) – je Münze ${n} Stück, HORNBACH:\n` + list.map(i => { const w = P.per[i]; return w ? `- Wert ${cfg.values[i].v}: ${w.name} (Art.-Nr. ${w.art}${w.price ? ", " + w.price : ""}) – ${de(washerMass(w), 2)} g je Stück` : `- Wert ${cfg.values[i].v}: keine`; }).join("\n") + `\n  Ringtasche je Hälfte ${(P.per.find(Boolean).p).toFixed(2)} mm hoch (oben–unten), Münze ${P.c.T.toFixed(2)} mm dick.\n  Relief-Seiten: die Decke der Tasche wird gebrückt (Bambu-Standard). UV-Seiten: Tasche liegt oben, keine Brücke.\n  Scheibe vor dem Zusammenbau entfetten; ein Tropfen Kleber verhindert Klappern.\n\n`; })()}Drucktipps
+${tipsText(true)}
 
 Zusammenbau
 ${(() => { const hw = cfg.hole?.on && cfg.hole.shape === "washer", ws = core.plan(cfg).per.some(Boolean), two = String(cfg.washer.count) === "2";

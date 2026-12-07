@@ -23,6 +23,9 @@ Alles läuft im Browser. Es gibt keinen Server, keine Anmeldung, und keine Daten
 
 ## Drucken – kurz
 
+Ausführliche Drucktipps, passend zu den eigenen Einstellungen, stehen im Konfigurator unter **Drucktipps** und in der `LIESMICH.txt` im ZIP.
+
+- Wandgenerator auf **Arachne** stellen (Bambu Studio: Prozess → Qualität → Wandgenerator). Arachne passt die Linienbreite an und druckt schmale Schrift deutlich sauberer. Bambu Studio steht ab Werk auf Classic.
 - Rand flach drucken. Mit Kantentext 0,12 mm Schichthöhe, mit 0,2er-Düse 0,08 mm.
 - Relief-Hälften: Rückseite aufs Bett. UV-Hälften: Druckfläche aufs Bett. Die Dateien liegen schon richtig gedreht im ZIP.
 - Für zweifarbige Hälften nennt die Anleitung die Höhe für den Filamentwechsel.
