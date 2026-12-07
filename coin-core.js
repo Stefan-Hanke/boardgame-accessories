@@ -14,6 +14,20 @@ export const WASHERS = {
 // Gewicht einer Scheibe aus den Maßen (Stahl 7,85 g/cm³), in Gramm
 export const washerMass = w => Math.PI / 4 * (w.od ** 2 - w.id ** 2) * w.t * 7.85e-3;
 export const WASHER_AUTO = ["kfs-8.4x30", "kfs-8.4x25", "kfs-8.4x20", "din125-8.4"];
+// Eigene Scheiben: { key, name, od, id, t, shop, art, url, auto }
+export const customWasherOk = c => c && +c.od > 0 && +c.id > 0 && +c.t > 0 && +c.od >= +c.id + 2 && +c.od <= 80 && +c.t <= 8;
+export const customWasherName = c => (c.name || "").trim() || `Eigene Scheibe ${String(+c.od).replace(".", ",")} × ${String(+c.id).replace(".", ",")} × ${String(+c.t).replace(".", ",")}`;
+export function washersOf(cfg) {
+  const t = { ...WASHERS };
+  for (const c of cfg?.washer?.custom || []) if (c?.key && customWasherOk(c))
+    t[c.key] = { name: customWasherName(c), od: +c.od, id: +c.id, t: +c.t, art: c.art || "", price: c.price || "", url: c.url || "", shop: c.shop || "", custom: true, auto: c.auto !== false };
+  return t;
+}
+// Kandidaten für „Auto“: größte passende zuerst (bei gleichem Außen-Ø die schwerere)
+export function washerAutoList(cfg) {
+  const t = washersOf(cfg), keys = [...WASHER_AUTO, ...Object.keys(t).filter(k => t[k].custom && t[k].auto)];
+  return keys.sort((a, b) => t[b].od - t[a].od || washerMass(t[b]) - washerMass(t[a]));
+}
 
 export const DEFAULTS = {
   name: "Eigene Münze",
@@ -51,7 +65,7 @@ export const DEFAULTS = {
   // Randkante: "reed" Riffel, "plain" glatt, "text" Kantenschrift
   edge: { mode: "reed", text: "{wert}", size: 2.4, depth: 0.4, raised: false, repeat: true, sep: "diamond" },
   // Stahlscheibe als Gewicht: Ringtasche in beiden Rückseiten, Mittelzapfen füllt das Scheibenloch
-  washer: { on: true, count: "1", clear: 0.1, roof: 0.6, radial: 0.25, tMeasured: 0, idMeasured: 0 },
+  washer: { on: true, count: "1", clear: 0.1, roof: 0.6, radial: 0.25, tMeasured: 0, idMeasured: 0, custom: [] },
   // Düse für Hälften und Kantenschrift: bestimmt Mindest-Schrifthöhe und Krümelprüfung
   print: { nozzle: "0.4", density: 1.24 },
 };
@@ -366,22 +380,24 @@ export function createCore(W, fonts, motifs) {
   // größte Scheibe, die in die Rückseite der Hälfte passt (0,8 mm Wand bis zur Fase)
   const maxOD = guarded((cfg, D) => { const W = cfg.washer || {}; return 2 * (metricsFor(cfg, D).rho - cfg.coin.ridgeH - 0.8 - (W.radial ?? 0.25)); });
   const plan = guarded(cfg => {
-    const W = cfg.washer || {}, c = { ...cfg.coin }, per = [], warn = [];
+    const W = cfg.washer || {}, c = { ...cfg.coin }, per = [], warn = [], WT = washersOf(cfg), AUTO = washerAutoList(cfg);
     let pMax = 0;
     cfg.values.forEach((v, i) => {
       let key = null;
       if (W.on) {
         const want = v.w || "auto", lim = maxOD(cfg, +v.d);
-        if (want === "auto") key = WASHER_AUTO.find(k => WASHERS[k].od <= lim) || null;
-        else if (want !== "none" && WASHERS[want]) { if (WASHERS[want].od <= lim) key = want; else warn.push(`Wert ${v.v}: ${WASHERS[want].name} ist zu groß (max. Ø ${lim.toFixed(1).replace(".", ",")} mm) – ohne Scheibe.`); }
+        if (want === "auto") key = AUTO.find(k => WT[k].od <= lim) || null;
+        else if (want !== "none" && !WT[want]) warn.push(`Wert ${v.v}: gewählte Scheibe gibt es nicht mehr (gelöscht oder unvollständig) – ohne Scheibe.`);
+        else if (want !== "none" && WT[want]) { if (WT[want].od <= lim) key = want; else warn.push(`Wert ${v.v}: ${WT[want].name} ist zu groß (max. Ø ${lim.toFixed(1).replace(".", ",")} mm) – ohne Scheibe.`); }
         if (want === "auto" && !key) warn.push(`Wert ${v.v}: keine Scheibe aus der Liste passt.`);
       }
-      if (key && holeOn(cfg) && cfg.hole.shape !== "washer" && WASHERS[key].id / 2 - (W.radial ?? 0.25) - holeR(cfg) < 0.8) {
-        const lim = WASHERS[key].id / 2 - (W.radial ?? 0.25) - 0.8;
+      if (key && holeOn(cfg) && cfg.hole.shape !== "washer" && WT[key].id / 2 - (W.radial ?? 0.25) - holeR(cfg) < 0.8) {
+        const lim = WT[key].id / 2 - (W.radial ?? 0.25) - 0.8;
         warn.push(`Wert ${v.v}: Loch zu groß für die Scheibe – mit Scheibe max. ${cfg.hole.shape === "square" ? `Kante ${(Math.floor(lim * Math.SQRT2 * 10) / 10).toFixed(1).replace(".", ",")}` : `Ø ${(Math.floor(2 * lim * 10) / 10).toFixed(1).replace(".", ",")}`} mm, jetzt ohne Scheibe.`); key = null;
       }
       if (key) {
-        const d = WASHERS[key], t = W.tMeasured > 0 ? W.tMeasured : d.t, id = W.idMeasured > 0 ? +W.idMeasured : d.id, n = +(W.count || 1) === 2 ? 2 : 1, p = n * t / 2 + (W.clear ?? 0.1);
+        // Messwerte gelten nur für die Katalogscheiben – eigene Scheiben sind schon mit eigenen Maßen angelegt
+        const d = WT[key], t = !d.custom && W.tMeasured > 0 ? W.tMeasured : d.t, id = !d.custom && W.idMeasured > 0 ? +W.idMeasured : d.id, n = +(W.count || 1) === 2 ? 2 : 1, p = n * t / 2 + (W.clear ?? 0.1);
         per.push({ key, ...d, t, id, idNominal: d.id, n, p }); pMax = Math.max(pMax, p);
       } else per.push(null);
     });

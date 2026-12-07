@@ -10,10 +10,10 @@ Dreiteilige Spielgeld-Münzen für den 3D-Druck – **Rand plus zwei Mittel-Häl
 
 - **Dreiteiliger Aufbau ohne Stützen:** Der Rand hat innen einen V-Steg mit 45°-Flanken. Die beiden Hälften liegen von oben und unten darauf und werden Rücken an Rücken verklebt. Passstifte aus 1,75-mm-Filament richten sie zueinander aus.
 - **Formen:** Kreis, Oval, Rechteck, Vieleck, Gleichdick. Größe, Dicke, Randbreite, Spiel und Fasen sind einstellbar.
-- **Motive & Texte:** Bogenschrift, Motiv oder Text in der Mitte, Rahmen (Zahnkranz, Ring, Perlkreis). Drei Schriften, eigene TTF/OTF ladbar.
+- **Motive & Texte:** 15 Motive (Rose, Fabrik, Bohrturm, Zahnrad, Anker, Krone, Schlägel & Eisen, Dampflok, Segelschiff, Kleeblatt, Hufeisen, Bienenkorb, Kompassrose, Leuchtturm, Waage), Bogenschrift oder Text in der Mitte, Rahmen (Zahnkranz, Ring, Perlkreis). Drei Schriften, eigene TTF/OTF ladbar.
 - **Randkante:** Riffelung oder umlaufender Text. Die Schrift bleibt automatisch auf der glatten Kante zwischen den Fasen.
 - **UV-Druck-Seiten** (z. B. xTool): Die Seite wird flach und liegt beim Druck mit der Druckfläche auf dem Bett. Dazu gibt es ein UV-PNG mit 720 dpi, einen SVG-Umriss in Originalgröße und eine Druckschablone.
-- **Stahlscheibe als Gewicht:** Die Unterlegscheibe sitzt in einer Ringtasche zwischen den Hälften. 1 oder 2 Scheiben, die Auswahl passt automatisch zur Münzgröße. Gemessene Dicke und gemessenes Loch lassen sich eintragen.
+- **Stahlscheibe als Gewicht:** Die Unterlegscheibe sitzt in einer Ringtasche zwischen den Hälften. 1 oder 2 Scheiben, die Auswahl passt automatisch zur Münzgröße. Eigene Scheiben mit eigenen Maßen lassen sich anlegen.
 - **Loch in der Mitte:** rund, eckig oder genau so groß wie das Loch der Stahlscheibe. Im letzten Fall halten Zentrierrippen die Scheibe mittig.
 - **Düse 0,4 / 0,2:** Mindestschrifthöhen und eine Prüfung auf Details, die schmaler sind als die Düse druckt.
 - **Gewicht je Münzwert:** Kunststoff aus dem echten Volumen, Stahl aus den Scheibenmaßen. Zum Vergleich daneben echte Münzen (Euro, Pfund, Pokerchip …).
@@ -51,6 +51,6 @@ python3 -m http.server 8000
 
 ## Lizenz
 
-Der Code steht unter der [MIT-Lizenz](LICENSE). Die Motive (Rose, Fabrik & Kanalbrücke, Bohrturm & Fachwerkbrücke) sind eigene Zeichnungen und stehen ebenfalls unter MIT.
+Der Code steht unter der [MIT-Lizenz](LICENSE). Alle Motive sind eigene Zeichnungen und stehen ebenfalls unter MIT.
 
 Eingebettete und geladene Fremdkomponenten haben eigene Lizenzen, siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) und den Ordner `licenses/`.

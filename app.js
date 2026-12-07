@@ -1,6 +1,6 @@
 import Module from "./manifold.js";
 import { WASM, FONTS, MOTIFS } from "./assets.js";
-import { createCore, DEFAULTS, stlBinary, WASHERS, flipForPrint, washerMass } from "./coin-core.js";
+import { createCore, DEFAULTS, stlBinary, WASHERS, flipForPrint, washerMass, washersOf, customWasherOk } from "./coin-core.js";
 import { PRESETS, DEFAULT_PRESET } from "./presets.js";
 
 // ---------------------------------------------------------------- Vorlagen (presets.js)
@@ -14,6 +14,8 @@ function normalize(c) {
   if (c && !c.edge && c.coin?.reed?.on === false) r.edge.mode = "plain";
   if (!Array.isArray(r.values) || !r.values.length) r.values = clone(DEFAULTS.values);
   for (const side of ["avers", "revers"]) if (MOTIF_ALIAS[r[side]?.motif]) r[side].motif = MOTIF_ALIAS[r[side].motif];
+  if (!Array.isArray(r.washer.custom)) r.washer.custom = [];
+  r.washer.custom = r.washer.custom.filter(c => c && typeof c === "object").map((c, i) => ({ key: c.key || "c" + i + Date.now().toString(36), name: "", od: 0, id: 0, t: 0, shop: "", url: "", art: "", auto: true, ...c }));
   return r;
 }
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } } };
@@ -234,16 +236,35 @@ function washerForm() {
   let h = chk("washer.on", "Stahl-Unterlegscheibe einlegen (macht die Münze schwerer)");
   if (!W.on) return h + `<p class="hint">Die Scheibe liegt zwischen den Hälften in einer Ringtasche, ein Zapfen füllt ihr Loch.</p>`;
   const P = core?.plan(cfg);
-  h += `<div class="vals">${cfg.values.map((v, i) => { const lim = core ? core.maxOD(cfg, +v.d) : 0; return sel(`values.${i}.w`, `Wert ${esc(v.v)} · Ø ${esc(v.d)} mm${core ? ` · passt bis Scheiben-Ø ${de(lim)} mm` : ""}`, [["auto", "Auto" + (P?.per[i] ? `: ${P.per[i].name} · ${de(washerMass(P.per[i]))} g` : "")], ...Object.entries(WASHERS).map(([k, w]) => [k, `${w.name} · ${de(washerMass(w))} g`]), ["none", "keine Scheibe"]]); }).join("")}</div>`;
+  h += `<div class="vals">${cfg.values.map((v, i) => { const lim = core ? core.maxOD(cfg, +v.d) : 0; return sel(`values.${i}.w`, `Wert ${esc(v.v)} · Ø ${esc(v.d)} mm${core ? ` · passt bis Scheiben-Ø ${de(lim)} mm` : ""}`, [["auto", "Auto" + (P?.per[i] ? `: ${P.per[i].name} · ${de(washerMass(P.per[i]))} g` : "")], ...Object.entries(washersOf(cfg)).map(([k, w]) => [k, `${w.custom ? "★ " : ""}${w.name} · ${de(washerMass(w))} g`]), ["none", "keine Scheibe"]]); }).join("")}</div>`;
   h += seg("washer.count", "Anzahl Scheiben", [["1", "1 Scheibe"], ["2", "2 Scheiben (je Hälfte eine)"]]);
   h += `<p class="hint">Gewicht je Scheibe aus den Katalogmaßen gerechnet (Stahl 7,85 g/cm³); mit gemessener Dicke und gemessenem Loch genauer. Die Gesamtgewichte je Wert stehen unter „Werte &amp; Größen“.</p>`;
   h += `<div class="row3">${num("washer.tMeasured", "Gemessene Dicke", { step: 0.05, min: 0, max: 4 })}${num("washer.clear", "Luft oben–unten", { step: 0.05, min: 0, max: 0.5 })}${num("washer.roof", "Decke über Tasche", { step: 0.05, min: 0.4, max: 1.5 })}</div>`;
   h += `<p class="hint">Dicke 0 = Katalogwert. Bei Relief-Seiten wird die Decke der Tasche gebrückt; wird es knapp, Decke oder Luft erhöhen. UV-Seiten drucken andersherum, da liegt die Tasche oben.${P?.raised ? ` Die Münze wird dafür <b>${de(P.c.T)} mm</b> dick (Feld ${de(P.c.fieldZ, 2)} mm).` : ""}</p>`;
   if (P) {
     const used = {}; P.per.forEach(w => { if (w) used[w.key] = (used[w.key] || 0) + 1; });
-    const rows = Object.keys(used).map(k => { const w = WASHERS[k], pw = P.per.find(x => x && x.key === k); return `<li><a href="${esc(w.url)}">${esc(w.name)}</a> · Art.-Nr. ${esc(w.art)}${w.price ? " · " + esc(w.price) : ""} · <b>${de(washerMass(pw || w))} g</b> je Stück</li>`; }).join("");
-    if (rows) h += `<div class="f"><span class="lb">Einkaufsliste HORNBACH (je Münze ${String(cfg.washer.count) === "2" ? "2 Scheiben" : "1 Scheibe"})</span><ul class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px">${rows}</ul></div>`;
+    const WT = washersOf(cfg);
+    const rows = Object.keys(used).map(k => { const w = WT[k], pw = P.per.find(x => x && x.key === k), nm = w.url ? `<a href="${esc(w.url)}">${esc(w.name)}</a>` : esc(w.name);
+      return `<li>${nm} · ${w.custom ? esc(w.shop || "eigene Scheibe") : "HORNBACH"}${w.art ? " · Art.-Nr. " + esc(w.art) : ""}${w.price ? " · " + esc(w.price) : ""} · <b>${de(washerMass(pw || w))} g</b> je Stück</li>`; }).join("");
+    if (rows) h += `<div class="f"><span class="lb">Einkaufsliste (je Münze ${String(cfg.washer.count) === "2" ? "2 Scheiben" : "1 Scheibe"})</span><ul class="hint" style="margin:0;padding-left:18px;display:grid;gap:4px">${rows}</ul></div>`;
   }
+  h += customWasherForm();
+  return h;
+}
+function customWasherForm() {
+  const list = cfg.washer.custom || [];
+  let h = `<div class="grp"><div class="gh">Eigene Scheiben</div>`;
+  h += list.map((c, i) => {
+    const ok = customWasherOk(c), p = `washer.custom.${i}`;
+    return `<div class="cw">
+      <div class="row2">${txt(`${p}.name`, "Name", `z. B. Kotflügelscheibe ${String(+c.od || 30).replace(".", ",")} mm`)}${txt(`${p}.shop`, "Bezugsquelle", "z. B. OBI, Würth, Amazon")}</div>
+      <div class="row3">${num(`${p}.od`, "Außen-Ø", { step: 0.1, min: 3, max: 80 })}${num(`${p}.id`, "Loch-Ø", { step: 0.1, min: 1, max: 60 })}${num(`${p}.t`, "Dicke", { step: 0.05, min: 0.3, max: 8 })}</div>
+      <div class="row2">${txt(`${p}.url`, "Link (optional)", "https://…")}${txt(`${p}.art`, "Art.-Nr. (optional)", "")}</div>
+      <div class="row2"><div>${chk(`${p}.auto`, "bei „Auto“ mitnehmen")}</div><button type="button" class="btn" data-act="delwasher" data-i="${i}">Scheibe löschen</button></div>
+      <p class="hint">${ok ? `★ ${esc(washersOf(cfg)[c.key]?.name || "")} · <b>${de(washerMass({ od: +c.od, id: +c.id, t: +c.t }), 2)} g</b> je Stück (Stahl, aus den Maßen)` : "<b>Unvollständig:</b> Außen-Ø, Loch-Ø und Dicke angeben – der Außen-Ø muss mindestens 2 mm größer sein als das Loch."}</p>
+    </div>`; }).join("");
+  h += `<button type="button" class="btn" data-act="addwasher">Eigene Scheibe hinzufügen</button>
+    <p class="hint">Maße am besten mit dem Messschieber nehmen. Eigene Scheiben stehen bei jedem Wert zur Wahl (★); mit „bei Auto mitnehmen“ wählt die Automatik je Münze die größte passende Scheibe aus Katalog und eigenen. „Gemessene Dicke“ und „Scheibenloch gemessen“ gelten nur für die Katalogscheiben.</p></div>`;
   return h;
 }
 function render() {
@@ -325,6 +346,8 @@ panel.addEventListener("click", async e => {
   if (b.dataset.p && b.dataset.v !== undefined) { setP(cfg, b.dataset.p, b.dataset.v); render(); schedule(); return; }
   const act = b.dataset.act;
   if (act === "addval") { const l = cfg.values[cfg.values.length - 1]; cfg.values.push({ v: String((+l.v || 0) * 2 || 50), d: +l.d + 4, color: l.color, w: "auto" }); render(); schedule(); return; }
+  if (act === "addwasher") { (cfg.washer.custom ||= []).push({ key: "c" + Date.now().toString(36), name: "", od: 30, id: 10.5, t: 2, shop: "", url: "", art: "", auto: true }); render(); schedule(); return; }
+  if (act === "delwasher") { const c = cfg.washer.custom.splice(+b.dataset.i, 1)[0]; cfg.values.forEach(v => { if (c && v.w === c.key) v.w = "auto"; }); render(); schedule(); return; }
   if (act === "delval") { cfg.values.splice(+b.dataset.i, 1); vi = Math.min(vi, cfg.values.length - 1); render(); schedule(); return; }
   if (act === "uvclear") { cfg.uv[b.dataset.side] = UV0(); loadUV(b.dataset.side); render(); save(); return; }
   if (act === "loadpreset") { const own = LS.get("mk.presets") || {}; applyCfg(presetSel.startsWith("own:") ? own[presetSel.slice(4)] : PRESETS[presetSel][1]); return; }
@@ -437,7 +460,16 @@ function rebuild() {
     wtStore(vi, r); wtShow(); wtFill();
     const hid = document.getElementById("holeid"); if (hid) hid.textContent = "Ø " + [...new Set(core.plan(cfg).per.filter(Boolean).map(w => String(+w.id.toFixed(2)).replace(".", ",")))].join(" / ") + " mm";
     const fl = document.getElementById("edgefl"); if (fl) fl.textContent = Math.max(0, r.coin.T - 2 * cfg.coin.edgeChamfer - 0.4).toFixed(1).replace(".", ",");
-    if (OPEN.has("scheibe") && document.activeElement?.closest?.("details[data-sec=scheibe]") == null) { const d = document.querySelector("details[data-sec=scheibe] .body"); if (d) { d.innerHTML = washerForm(); } }
+    if (OPEN.has("scheibe")) {
+      // Abschnitt neu zeichnen (Auto-Auswahl, Einkaufsliste, Gewichte) – Cursor und Markierung bleiben, wo sie waren
+      const d = document.querySelector("details[data-sec=scheibe] .body"), el = document.activeElement;
+      if (d) {
+        const inside = el && d.contains(el), id = inside ? el.id : null; let s0 = null, s1 = null;
+        try { s0 = el.selectionStart; s1 = el.selectionEnd; } catch (_) { }
+        d.innerHTML = washerForm();
+        const n = id && document.getElementById(id); if (n) { n.focus(); try { if (s0 != null) n.setSelectionRange(s0, s1); } catch (_) { } }
+      }
+    }
   } catch (err) { status("Fehler beim Rechnen – Werte prüfen."); console.error(err); }
 }
 function info(r) {
@@ -504,7 +536,7 @@ ${(() => { const d = dens(), ok = WT.key === wkey(), rows = list.map(i => { cons
   return rows.length ? `Gewicht je Münze (Kunststoff massiv mit ${String(d).replace(".", ",")} g/cm³ – Slicer meist 0–5 % weniger; Stahl aus den Scheibenmaßen, 7,85 g/cm³):\n${rows.join("\n")}\nZum Vergleich: ${REF_COINS.map(r => `${r.n} ${fx(r.g)} g`).join(" · ")} · Cartwheel-Penny 1797 28,35 g\n\n` : ""; })()}${(() => { const P = core.plan(cfg), used = {}; list.forEach(i => { const w = P.per[i]; if (w) used[w.key] = (used[w.key] || 0) + 1; });
   const k = Object.keys(used); if (!k.length) return "";
   const n = String(cfg.washer.count) === "2" ? 2 : 1;
-  return `Stahlscheibe (Gewicht) – je Münze ${n} Stück, HORNBACH:\n` + list.map(i => { const w = P.per[i]; return w ? `- Wert ${cfg.values[i].v}: ${w.name} (Art.-Nr. ${w.art}${w.price ? ", " + w.price : ""}) – ${de(washerMass(w), 2)} g je Stück` : `- Wert ${cfg.values[i].v}: keine`; }).join("\n") + `\n  Ringtasche je Hälfte ${(P.per.find(Boolean).p).toFixed(2)} mm hoch (oben–unten), Münze ${P.c.T.toFixed(2)} mm dick.\n  Relief-Seiten: die Decke der Tasche wird gebrückt (Bambu-Standard). UV-Seiten: Tasche liegt oben, keine Brücke.\n  Scheibe vor dem Zusammenbau entfetten; ein Tropfen Kleber verhindert Klappern.\n\n`; })()}Drucktipps
+  return `Stahlscheibe (Gewicht) – je Münze ${n} Stück:\n` + list.map(i => { const w = P.per[i]; return w ? `- Wert ${cfg.values[i].v}: ${w.name} – ${w.custom ? (w.shop || "eigene Scheibe") : "HORNBACH"}${w.art ? ", Art.-Nr. " + w.art : ""}${w.price ? ", " + w.price : ""}${w.url ? ", " + w.url : ""} – ${de(washerMass(w), 2)} g je Stück` : `- Wert ${cfg.values[i].v}: keine`; }).join("\n") + `\n  Ringtasche je Hälfte ${(P.per.find(Boolean).p).toFixed(2)} mm hoch (oben–unten), Münze ${P.c.T.toFixed(2)} mm dick.\n  Relief-Seiten: die Decke der Tasche wird gebrückt (Bambu-Standard). UV-Seiten: Tasche liegt oben, keine Brücke.\n  Scheibe vor dem Zusammenbau entfetten; ein Tropfen Kleber verhindert Klappern.\n\n`; })()}Drucktipps
 ${tipsText(true)}
 
 Zusammenbau
