@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Münz-Konfigurator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Prägewerkstatt – sachlich, warm, metallisch; ein Werkzeug, das sofort losrechnet.
+   IDEA: Prägestock und Stempelkasten: links die Münze in 3D, rechts die Stellschrauben.
+   PICTURE: die live gerechnete Münze, auseinanderziehbar, mit Schnitt und Druckfläche.
+   COLOUR+TYPE: Ruß-Schwarz, Messing, Kupfer-Akzent; Bitter (Slab) + Source Sans 3.
+   LAYOUT: Viewer klebt links, Einstellungen scrollen rechts; unter 900 px gestapelt. */
+:root{color-scheme:dark;--bg:#15110e;--panel:#1f1813;--panel2:#271f19;--line:#3a2e24;--ink:#efe4cf;--muted:#b9a98d;--brass:#c9a55c;--hi:#e8c77a;--cu:#c8643a;--warn:#e9a23b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Bitter,Georgia,serif;font-weight:800;line-height:1.05;text-wrap:balance;margin:0;color:var(--hi)}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding:22px max(4vw,16px) 14px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+.top h1{font-size:clamp(28px,4vw,42px)}.top p{margin:0;color:var(--muted);max-width:70ch}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 440px;gap:20px;padding:0 max(4vw,16px) 40px;align-items:start}
+.stagecol{position:sticky;top:12px}
+.view{position:relative;height:min(68vh,640px);min-height:340px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 40% 30%,#2c231c 0%,#15110e 70%)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.status{position:absolute;left:14px;top:12px;font-size:14px;color:var(--muted);background:#15110ecc;padding:4px 10px;border-radius:8px}
+.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools input[type=range]{flex:1 1 140px;accent-color:var(--brass);height:44px}
+.chip{min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#231b15e6;cursor:pointer;font-weight:600}
+.chip[aria-pressed=true]{background:var(--brass);color:#1b140e;border-color:var(--brass)}
+.valbar{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px;align-items:center}.valbar span{color:var(--muted);font-size:14px;margin-right:4px}
+.info{font-size:14px;color:var(--muted)}.info b{color:var(--ink);font-weight:600}
+.warn{margin:8px 0 0;padding:8px 12px;border-left:3px solid var(--warn);background:#2a2015;color:#f3d9a6;font-size:14px;border-radius:0 8px 8px 0}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stagecol{position:static}.view{height:52vh}}
+</style>
+<header class="top">
+  <h1>Münz-Konfigurator</h1>
+  <p>Dreiteilige Münzen für den 3D-Druck – Rand plus zwei Mittel-Hälften, alles stützenfrei. Einstellen, ansehen, als ZIP mit STL-Dateien speichern.</p>
+</header>
+<main class="app">
+  <section class="stagecol" aria-label="Vorschau">
+    <div class="view" id="view">
+      <div class="status" id="status">Rechenkern wird geladen …</div>
+      <div class="tools">
+        <input type="range" id="ex" min="0" max="100" value="0" aria-label="Auseinanderziehen">
+        <button class="chip" id="play">Zusammenbau</button>
+        <button class="chip" id="cut" aria-pressed="false">Schnitt</button>
+        <button class="chip" id="flip" aria-pressed="false">Wenden</button>
+      </div>
+    </div>
+    <div class="valbar" id="valbar"><span>Vorschau-Wert</span></div>
+    <div class="info" id="info"></div>
+    <div id="warns"></div>
+  </section>
+
+<style>
+.panel{display:flex;flex-direction:column;gap:10px}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+details.sec>summary{cursor:pointer;list-style:none;padding:14px 16px;font:800 18px Bitter,Georgia,serif;color:var(--hi);display:flex;justify-content:space-between;align-items:center;min-height:52px}
+details.sec>summary::after{content:"+";color:var(--muted);font:600 22px "Source Sans 3"}details.sec[open]>summary::after{content:"–"}
+details.sec>summary::-webkit-details-marker{display:none}
+.body{padding:2px 16px 16px;display:grid;gap:12px}
+.f{display:grid;gap:5px}.f>label,.f>.lb{font-size:14px;color:var(--muted)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+input[type=text],input[type=number],select{width:100%;min-height:44px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);font-size:16px}
+input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);padding:4px}
+.unit{position:relative}.unit input{padding-right:42px}.unit i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:14px;pointer-events:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.btn{min-height:44px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--brass);color:#1b140e;border-color:var(--brass)}
+.btn.main{background:var(--cu);border-color:var(--cu);color:#fff;font-size:16px;min-height:50px}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:22px;height:22px;accent-color:var(--brass)}
+.wt{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}.wt th,.wt td{padding:7px 6px;text-align:right;border-bottom:1px solid var(--line)}.wt th:first-child,.wt td:first-child{text-align:left}.wt th{color:var(--muted);font-weight:600;font-size:13px}.wt .mut{color:var(--muted);font-weight:400}.wt td.mut{text-align:left}.cmp{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr) 56px;gap:8px;align-items:center;padding:3px 0;font-size:13.5px;color:var(--muted)}.cmp .cn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cmp .cn i{font-style:normal;opacity:.75;margin-left:6px;font-size:12px}.cmp .cb{height:10px;border-radius:5px;background:rgba(255,255,255,.05);overflow:hidden}.cmp .cb b{display:block;height:100%;border-radius:5px;background:#6d6252}.cmp .cg{text-align:right;font-variant-numeric:tabular-nums}.cmp.own{color:var(--ink);font-weight:600}.cmp.own .cb b{background:var(--brass)}.vals{display:grid;gap:8px}.vrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 56px 44px;gap:8px;align-items:center}
+.vrow .x{min-height:44px;border-radius:9px;border:1px solid var(--line);background:transparent;cursor:pointer;color:var(--muted)}
+.hint{font-size:13px;color:var(--muted);margin:0}.panel a{color:var(--hi)}
+.uvprev{display:flex;gap:12px;align-items:center}
+.grp{display:grid;gap:10px;border-top:1px solid var(--line);padding-top:12px}.gh{font:800 15px Bitter,Georgia,serif;color:var(--ink)}
+input[type=file]{font-size:14px;color:var(--muted);max-width:100%}input[type=file]::file-selector-button{min-height:40px;margin-right:10px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:600 14px "Source Sans 3",sans-serif;cursor:pointer}.uvprev canvas{width:84px;height:84px;border-radius:50%;background:var(--panel2);flex:none}
+</style>
+  <aside class="panel" id="panel" aria-label="Einstellungen"></aside>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/opentype.js/1.3.4/opentype.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
