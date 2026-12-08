@@ -35,11 +35,15 @@ details.sec>summary{cursor:pointer;list-style:none;padding:14px 16px;font:800 18
 details.sec>summary::after{content:"+";color:var(--muted);font:600 22px "Source Sans 3"}details.sec[open]>summary::after{content:"–"}
 details.sec>summary::-webkit-details-marker{display:none}
 .body{padding:2px 16px 16px;display:grid;gap:12px}
-.f{display:grid;gap:5px}.f>label,.f>.lb{font-size:14px;color:var(--muted)}
+.f{display:grid;gap:5px;align-content:start}.f>label,.f>.lb{font-size:14px;color:var(--muted)}
 .row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
 input[type=number],input[type=text],select{width:100%;min-height:44px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);font-size:16px}
 input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);padding:4px}
-.unit{position:relative}.unit input{padding-right:42px}.unit i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:14px;pointer-events:none}
+.unit{position:relative}.unit input{padding-right:110px}.unit i{position:absolute;right:84px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:14px;pointer-events:none}
+.unit input[type=number]{-moz-appearance:textfield;appearance:textfield}.unit input::-webkit-inner-spin-button,.unit input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.stp{position:absolute;right:1px;top:1px;bottom:1px;display:flex;border-left:1px solid var(--line)}
+.stp button{width:38px;border:0;background:none;color:var(--muted);font:600 18px/1 "Source Sans 3",sans-serif;cursor:pointer}
+.stp button+button{border-left:1px solid var(--line);border-radius:0 8px 8px 0}.stp button:hover{color:var(--hi);background:#30261e}.stp button:active{background:#3a2e24}
 .seg{display:flex;flex-wrap:wrap;gap:6px}
 .seg button,.btn{min-height:44px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:15px}
 .seg button[aria-pressed=true]{background:var(--brass);color:#1b140e;border-color:var(--brass)}

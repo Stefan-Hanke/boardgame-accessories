@@ -115,7 +115,7 @@ $("tabbar").addEventListener("click", e => {
 
 // ---------------------------------------------------------------- Einstellungen
 const isRect = () => cfg.shape === "rect";
-const num = (p, label, unit, min, max, step, hint) => `<div class="f"><label for="f-${p}">${label}</label><div class="unit"><input type="number" id="f-${p}" data-p="${p}" value="${getP(cfg, p)}" min="${min}" max="${max}" step="${step}" inputmode="decimal">${unit ? `<i>${unit}</i>` : ""}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
+const num = (p, label, unit, min, max, step, hint) => `<div class="f"><label for="f-${p}">${label}</label><div class="unit"><input type="number" id="f-${p}" data-p="${p}" value="${getP(cfg, p)}" min="${min}" max="${max}" step="${step}" inputmode="decimal">${unit ? `<i>${unit}</i>` : ""}<span class="stp"><button type="button" tabindex="-1" data-step="-1" data-for="f-${p}" aria-label="${label} verringern">−</button><button type="button" tabindex="-1" data-step="1" data-for="f-${p}" aria-label="${label} erhöhen">+</button></span></div>${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
 const chk = (p, label) => `<label class="check"><input type="checkbox" data-p="${p}" ${getP(cfg, p) ? "checked" : ""}> ${label}</label>`;
 const seg = (p, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-seg="${p}" data-v="${v}" aria-pressed="${getP(cfg, p) === v}">${l}</button>`).join("")}</div>`;
 const OPEN = new Set(["vorlage", "form", "faecher", "export"]);
@@ -130,7 +130,7 @@ function render() {
         : num("Dm", hex ? "Schlüsselweite (über die Flächen)" : "Durchmesser", "mm", 20, 300, 1)}
       <div class="row2">${num("H", "Höhe gesamt", "mm", 6, 120, 0.5)}${r || hex ? num("ro", "Eckradius außen", "mm", 0, 60, 0.5) : ""}</div>`),
     sec("faecher", "Fächer", `${r ? `<div class="row2">${num("cols", "nebeneinander", "", 1, 12, 1)}${num("rows", "hintereinander", "", 1, 12, 1)}</div>`
-        : `<div class="row2">${num("n", "Sektoren", "", 1, 12, 1, "1 = ein großes Fach")}${num("rot", "Drehung", "°", -180, 180, 5)}</div>`}
+        : `<div class="row2">${num("n", "Sektoren", "", 1, 12, 1)}${num("rot", "Drehung", "°", -180, 180, 5)}</div><p class="hint">Sektoren 1 = ein großes Fach.</p>`}
       <div class="row2">${num("dt", "Trennwand", "mm", 0.8, 6, 0.1)}${num("hd", "Trennwandhöhe", "%", 20, 100, 5)}</div>
       <div class="row2">${num("rf", "Ausrollradius am Boden", "mm", 0, 40, 0.5)}${num("ri", "Fach-Eckradius", "mm", 0, 30, 0.5)}</div>
       <p class="hint">Der Ausrollradius rundet den Übergang von Boden zu Wand. Groß gewählt lassen sich Münzen und Plättchen mit dem Finger herausschieben.</p>`),
@@ -197,6 +197,11 @@ $("panel").addEventListener("change", e => {
 });
 $("panel").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.step) {
+    const inp = $(b.dataset.for), st = +inp.step || 1, v = parseFloat(inp.value) || 0;
+    const n = Math.min(+inp.max, Math.max(+inp.min, Math.round((v + st * +b.dataset.step) / st) * st));
+    inp.value = +n.toFixed(4); inp.dispatchEvent(new Event("input", { bubbles: true })); return;
+  }
   if (b.dataset.seg) { setP(cfg, b.dataset.seg, b.dataset.v); render(); schedule(0); return; }
   if (b.id === "dl") exportZip();
   if (b.id === "dljson") saveFile((state.trays.length > 1 ? "schalen" : slug(cfg.name)) + ".json", JSON.stringify(state, null, 1));
