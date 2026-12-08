@@ -1,0 +1,202 @@
+import Module from "../manifold.js";
+import { WASM } from "../assets.js";
+import { createCore, DEFAULTS, stlBinary } from "./schalen-core.js";
+
+// ---------------------------------------------------------------- Vorlagen
+const clone = o => JSON.parse(JSON.stringify(o));
+const P = o => { const c = clone(DEFAULTS); for (const k in o) c[k] = (o[k] && typeof o[k] === "object") ? { ...c[k], ...o[k] } : o[k]; return c; };
+const PRESETS = {
+  muenzen3: ["Münzschale, 3 Fächer", P({ name: "Muenzschale", W: 120, D: 70, H: 20, cols: 3, rows: 1, rf: 10, ri: 6 })],
+  token4: ["Token-Schale 2 × 2, stapelbar", P({ name: "Token-Schale", W: 90, D: 90, H: 18, cols: 2, rows: 2, rf: 8, ri: 5, stack: { on: true } })],
+  rund: ["Ressourcenschale rund", P({ name: "Ressourcen", shape: "round", Dm: 80, H: 24, n: 1, rf: 14, tp: 4 })],
+  hex6: ["Sechseck, 6 Fächer", P({ name: "Sechseck", shape: "hex", Dm: 100, H: 20, n: 6, ro: 4, rf: 6, ri: 3 })],
+  karten: ["Kartenablage 63 × 88", P({ name: "Kartenablage", W: 72, D: 97, H: 22, t: 2, cols: 1, rows: 1, rf: 3, ri: 3, ro: 5, grip: { on: true, r: 12 } })],
+};
+const DEFAULT_PRESET = "muenzen3";
+function normalize(c) { const d = clone(DEFAULTS); if (!c || typeof c !== "object") return d; for (const k in d) if (c[k] !== undefined) d[k] = (d[k] && typeof d[k] === "object") ? { ...d[k], ...c[k] } : c[k]; return d; }
+const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
+let cfg = normalize(LS.get("sg.cfg") || PRESETS[DEFAULT_PRESET][1]), core = null, last = null, timer = null;
+
+// ---------------------------------------------------------------- Helfer
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const de = (n, d = 1) => Number(n).toFixed(d).replace(".", ",");
+const slug = s => (s || "schale").toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "schale";
+const getP = (o, p) => p.split(".").reduce((a, k) => a?.[k], o);
+const setP = (o, p, v) => { const ks = p.split("."), l = ks.pop(); ks.reduce((a, k) => a[k], o)[l] = v; };
+const b64buf = s => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u.buffer; };
+const status = t => { $("status").textContent = t; $("status").style.display = t ? "" : "none"; };
+const dlP = (window.claude && typeof window.claude.use === "function") ? window.claude.use("downloads").catch(() => null) : Promise.resolve(null);
+
+// ---------------------------------------------------------------- 3D-Ansicht
+const view = $("view");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.localClippingEnabled = true;
+view.prepend(renderer.domElement);
+const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, 1, 5000);
+const ctr = new THREE.OrbitControls(cam, renderer.domElement); ctr.enableDamping = true;
+scene.add(new THREE.HemisphereLight(0xfff3dd, 0x2a1e14, 0.55));
+const key = new THREE.DirectionalLight(0xffffff, 0.7); key.position.set(60, 120, 80); scene.add(key);
+const rimL = new THREE.DirectionalLight(0xffd9a8, 0.45); rimL.position.set(-80, -20, -60); scene.add(rimL);
+const plane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0);
+const data = new THREE.Group(); data.rotation.x = -Math.PI / 2; scene.add(data);
+const matA = new THREE.MeshPhongMaterial({ color: cfg.color, shininess: 45, specular: 0x3a3026 });
+const matB = new THREE.MeshBasicMaterial({ color: 0xc8643a, side: THREE.BackSide });
+let mesh = null, cut = false, camT = null, firstView = true, lastSize = 0, viewDir = [0.55, 0.75, 1];
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function show(r) {
+  if (mesh) { mesh.children[0].geometry.dispose(); data.remove(mesh); }
+  const m = r.mesh, pos = new Float32Array(m.tri.length * 3);
+  for (let i = 0; i < m.tri.length; i++) { const k = m.tri[i] * 3; pos[i * 3] = m.vert[k]; pos[i * 3 + 1] = m.vert[k + 1]; pos[i * 3 + 2] = m.vert[k + 2]; }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(pos, 3)); g.computeVertexNormals();
+  mesh = new THREE.Group(); mesh.add(new THREE.Mesh(g, matA), new THREE.Mesh(g, matB));
+  mesh.position.z = -r.info.size[2] / 2; data.add(mesh);
+  matA.color.set(cfg.color);
+  const S = Math.max(...r.info.size);
+  if (firstView || Math.abs(S - lastSize) > 0.15 * lastSize) { fly(...viewDir, firstView); firstView = false; }
+  lastSize = S;
+}
+function camDir(x, y, z) { const S = last ? Math.hypot(...last.info.size) : 120, hf = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), r = S / 2 + 4; return new THREE.Vector3(x, y, z).normalize().multiplyScalar(r / Math.min(hf, hf * cam.aspect) * 1.02); }
+function fly(x, y, z, now) { const to = camDir(x, y, z); ctr.target.set(0, 0, 0); if (now || still) { cam.position.copy(to); camT = null; } else camT = { from: cam.position.clone(), to, t0: performance.now() }; }
+function setCut() { for (const m of [matA, matB]) { m.clippingPlanes = cut ? [plane] : []; m.needsUpdate = true; } }
+const ro = new ResizeObserver(() => { const w = view.clientWidth, h = view.clientHeight; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }); ro.observe(view);
+const press = id => { for (const b of ["v3d", "vtop"]) $(b).setAttribute("aria-pressed", b === id); };
+$("v3d").onclick = () => { viewDir = [0.55, 0.75, 1]; press("v3d"); fly(...viewDir); };
+$("vtop").onclick = () => { viewDir = [0, 1, 0.0001]; press("vtop"); fly(...viewDir); };
+$("cut").onclick = e => { cut = !cut; e.currentTarget.setAttribute("aria-pressed", cut); setCut(); if (cut) { press(""); viewDir = [0.25, 0.35, 1]; fly(...viewDir); } };
+(function tick(now) {
+  requestAnimationFrame(tick);
+  if (camT) { const u = Math.min((now - camT.t0) / 900, 1); cam.position.lerpVectors(camT.from, camT.to, 1 - Math.pow(1 - u, 3)); if (u >= 1) camT = null; }
+  ctr.update(); renderer.render(scene, cam);
+})(0);
+
+// ---------------------------------------------------------------- Einstellungen
+const isRect = () => cfg.shape === "rect";
+const num = (p, label, unit, min, max, step, hint) => `<div class="f"><label for="f-${p}">${label}</label><div class="unit"><input type="number" id="f-${p}" data-p="${p}" value="${getP(cfg, p)}" min="${min}" max="${max}" step="${step}" inputmode="decimal">${unit ? `<i>${unit}</i>` : ""}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
+const chk = (p, label) => `<label class="check"><input type="checkbox" data-p="${p}" ${getP(cfg, p) ? "checked" : ""}> ${label}</label>`;
+const seg = (p, opts) => `<div class="seg" role="group">${opts.map(([v, l]) => `<button type="button" data-seg="${p}" data-v="${v}" aria-pressed="${getP(cfg, p) === v}">${l}</button>`).join("")}</div>`;
+const OPEN = new Set(["vorlage", "form", "faecher", "export"]);
+const sec = (id, title, body) => `<details class="sec" data-sec="${id}" ${OPEN.has(id) ? "open" : ""}><summary>${title}</summary><div class="body">${body}</div></details>`;
+
+function render() {
+  const r = isRect(), hex = cfg.shape === "hex";
+  $("panel").innerHTML = [
+    sec("vorlage", "Vorlage", `<div class="f"><label for="preset">Vorlage laden</label><select id="preset"><option value="">– auswählen –</option>${Object.entries(PRESETS).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select></div>`),
+    sec("form", "Form & Maße", `${seg("shape", [["rect", "Rechteck"], ["round", "Rund"], ["hex", "Sechseck"]])}
+      ${r ? `<div class="row2">${num("W", "Breite", "mm", 20, 300, 1)}${num("D", "Tiefe", "mm", 20, 300, 1)}</div>`
+        : num("Dm", hex ? "Schlüsselweite (über die Flächen)" : "Durchmesser", "mm", 20, 300, 1)}
+      <div class="row2">${num("H", "Höhe gesamt", "mm", 6, 120, 0.5)}${r || hex ? num("ro", "Eckradius außen", "mm", 0, 60, 0.5) : ""}</div>`),
+    sec("faecher", "Fächer", `${r ? `<div class="row2">${num("cols", "nebeneinander", "", 1, 12, 1)}${num("rows", "hintereinander", "", 1, 12, 1)}</div>`
+        : `<div class="row2">${num("n", "Sektoren", "", 1, 12, 1, "1 = ein großes Fach")}${num("rot", "Drehung", "°", -180, 180, 5)}</div>`}
+      <div class="row2">${num("dt", "Trennwand", "mm", 0.8, 6, 0.1)}${num("hd", "Trennwandhöhe", "%", 20, 100, 5)}</div>
+      <div class="row2">${num("rf", "Ausrollradius am Boden", "mm", 0, 40, 0.5)}${num("ri", "Fach-Eckradius", "mm", 0, 30, 0.5)}</div>
+      <p class="hint">Der Ausrollradius rundet den Übergang von Boden zu Wand. Groß gewählt lassen sich Münzen und Plättchen mit dem Finger herausschieben.</p>`),
+    sec("wand", "Wände & Kanten", `<div class="row2">${num("t", "Wandstärke", "mm", 0.8, 8, 0.1)}${num("f", "Bodenstärke", "mm", 0.6, 8, 0.1)}</div>
+      <div class="row2">${num("rb", "Rundung unten", "mm", 0, 10, 0.5)}${num("rt", "Rundung Oberkante", "mm", 0, 4, 0.1)}</div>
+      ${num("tp", "Außenwand-Schräge", "°", 0, 20, 0.5, "Nach oben weiter werdende Außenwand, z. B. 3–5°.")}
+      <p class="hint">Mit 0,4-mm-Düse: Wand 1,6 oder 2,0 mm ergibt saubere Linien (4 bzw. 5 Bahnen), Trennwand 1,2–1,6 mm.</p>`),
+    sec("extras", "Stapeln & Griffmulden", `${chk("stack.on", "Stapelbar: Fuß greift in die Schale darunter")}
+      ${cfg.stack.on ? `<div class="row2">${num("stack.sh", "Fußhöhe", "mm", 1, 8, 0.5)}${num("stack.cl", "Spiel", "mm", 0, 1, 0.05)}</div>` : ""}
+      ${chk("grip.on", "Griffmulden an zwei Seiten")}
+      ${cfg.grip.on ? num("grip.r", "Muldenradius", "mm", 4, 30, 0.5) : ""}`),
+    sec("export", "Farbe & Export", `<div class="row2"><div class="f"><label for="f-name">Name</label><input type="text" id="f-name" data-p="name" value="${esc(cfg.name)}"></div><div class="f"><label for="f-color">Vorschaufarbe</label><input type="color" id="f-color" data-p="color" value="${esc(cfg.color)}"></div></div>
+      <button class="btn main" id="dl" type="button">ZIP mit STL speichern</button>
+      <div class="row2"><button class="btn" id="dljson" type="button">Einstellungen sichern</button><label class="btn" style="display:flex;align-items:center;justify-content:center">Einstellungen laden<input type="file" id="ljson" accept=".json,application/json" hidden></label></div>`),
+    sec("tipps", "Drucktipps", `<ul class="tips">${tips().map(t => `<li>${t}</li>`).join("")}</ul>`),
+  ].join("");
+}
+function tips() {
+  return [
+    "Mit dem Boden aufs Bett drucken, <b>ohne Stützen</b>. Alle Rundungen sind von unten aufgebaut.",
+    "Schichthöhe 0,2 mm reicht. Bei großem Ausrollradius sehen 0,12–0,16 mm glatter aus.",
+    "Wand- und Trennwandstärke als Vielfaches der Linienbreite wählen (0,4er-Düse: 1,2 / 1,6 / 2,0 mm), dann füllt der Slicer ohne Lücken.",
+    cfg.stack.on ? `Stapelbar: Erst zwei flache Probestücke drucken. Klemmt der Fuß, <b>Spiel</b> erhöhen (aktuell ${de(cfg.stack.cl, 2)} mm).` : "",
+    "Infill 15 % genügt, die meisten Teile sind ohnehin massiv aus Wänden.",
+  ].filter(Boolean);
+}
+
+function info(r) {
+  const I = r.info, S = I.size, g = I.volume / 1000 * 1.24;
+  const fach = I.cell ? `${I.count} ${I.count === 1 ? "Fach" : "Fächer"} je <b>${de(I.cell[0])} × ${de(I.cell[1])} mm</b>` : `${I.count === 1 ? "1 Fach" : I.count + " Sektoren"}, innen <b>${cfg.shape === "hex" ? "SW" : "Ø"} ${de(I.inner)} mm</b>`;
+  $("info").innerHTML = `<b>${de(S[0])} × ${de(S[1])} × ${de(S[2])} mm</b> · ${fach} · Fachtiefe <b>${de(I.depth)} mm</b>${I.rf ? ` · Ausrollradius ${de(I.rf)} mm` : ""} · <b>≈ ${de(g, 0)} g PLA</b> (massiv gerechnet) · ${(r.mesh.tri.length / 3).toLocaleString("de-DE")} Dreiecke`;
+  $("warns").innerHTML = r.warns.map(x => `<div class="warn">${esc(x)}</div>`).join("");
+}
+
+function schedule(ms = 200) { clearTimeout(timer); status("rechnet …"); timer = setTimeout(rebuild, ms); }
+function rebuild() {
+  timer = null; if (!core) return;
+  try { const r = core.build(cfg); last = r; show(r); info(r); status(""); LS.set("sg.cfg", cfg); }
+  catch (err) { status(""); $("warns").innerHTML = `<div class="warn">${esc(err.message || "Fehler beim Rechnen – Werte prüfen.")}</div>`; console.error(err); }
+}
+
+$("panel").addEventListener("toggle", e => { const d = e.target.closest?.("details.sec"); if (d) d.open ? OPEN.add(d.dataset.sec) : OPEN.delete(d.dataset.sec); }, true);
+$("panel").addEventListener("input", e => {
+  const t = e.target, p = t.dataset.p; if (!p) return;
+  if (t.type === "checkbox") { setP(cfg, p, t.checked); render(); schedule(0); return; }
+  if (t.type === "number") { const v = parseFloat(String(t.value).replace(",", ".")); if (!isFinite(v)) return; const lo = +t.min, hi = +t.max; setP(cfg, p, Math.min(hi, Math.max(lo, v))); schedule(); return; }
+  setP(cfg, p, t.value);
+  if (p === "color") { matA.color.set(t.value); LS.set("sg.cfg", cfg); return; }
+  LS.set("sg.cfg", cfg);
+});
+$("panel").addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "preset" && PRESETS[t.value]) { cfg = clone(PRESETS[t.value][1]); render(); schedule(0); return; }
+  if (t.id === "ljson" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try { cfg = normalize(JSON.parse(fr.result)); render(); schedule(0); } catch (_) { status("Datei konnte nicht gelesen werden."); } }; fr.readAsText(t.files[0]); t.value = ""; }
+});
+$("panel").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.seg) { setP(cfg, b.dataset.seg, b.dataset.v); render(); schedule(0); return; }
+  if (b.id === "dl") exportZip();
+  if (b.id === "dljson") saveFile(slug(cfg.name) + ".json", JSON.stringify(cfg, null, 1));
+});
+
+// ---------------------------------------------------------------- Export
+async function saveFile(filename, data) {
+  const dl = await dlP;
+  if (!dl) {
+    const type = filename.endsWith(".zip") ? "application/zip" : "application/json";
+    const blob = data instanceof Blob ? data : new Blob([data], { type });
+    const url = URL.createObjectURL(blob), a = document.createElement("a");
+    a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000); status("Heruntergeladen."); setTimeout(() => status(""), 2500); return;
+  }
+  try { await dl.save({ filename, data }); status("Gespeichert."); setTimeout(() => status(""), 2500); }
+  catch (err) { status({ declined: "Speichern abgebrochen.", rate_limited: "Bitte kurz warten und noch einmal versuchen.", host_unavailable: "Diese App kann keine Dateien speichern – im Browser öffnen." }[err?.code] || "Speichern nicht möglich."); }
+}
+function readme(base) {
+  const I = last.info, S = I.size;
+  return `${cfg.name} – Schalen-Generator
+${"=".repeat(cfg.name.length + 20)}
+
+Außenmaß: ${de(S[0])} × ${de(S[1])} × ${de(S[2])} mm
+${I.cell ? `Fächer: ${I.count} je ${de(I.cell[0])} × ${de(I.cell[1])} mm` : `Fächer: ${I.count}, innen ${de(I.inner)} mm`}, Fachtiefe ${de(I.depth)} mm
+Gewicht massiv gerechnet: ca. ${de(I.volume / 1000 * 1.24, 0)} g PLA
+
+Dateien
+- ${base}.stl          Schale, liegt richtig: Boden aufs Bett, ohne Stützen
+- einstellungen.json   alle Einstellungen, im Generator unter „Einstellungen laden“ wieder öffnen
+
+Drucktipps
+${tips().map(t => "- " + t.replace(/<[^>]+>/g, "")).join("\n")}
+`;
+}
+async function exportZip() {
+  if (!last) return;
+  status("ZIP wird gepackt …");
+  const base = slug(cfg.name), zip = new JSZip();
+  zip.file(`${base}.stl`, stlBinary(last.mesh, cfg.name));
+  zip.file("einstellungen.json", JSON.stringify(cfg, null, 1));
+  zip.file("LIESMICH.txt", readme(base));
+  const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } });
+  await saveFile(base + ".zip", blob);
+}
+
+// ---------------------------------------------------------------- Start
+render();
+(async () => {
+  try {
+    const W = await Module({ wasmBinary: new Uint8Array(b64buf(WASM)) }); W.setup();
+    core = createCore(W); schedule(0);
+  } catch (err) { status("Rechenkern konnte nicht geladen werden."); console.error(err); }
+})();

@@ -21,6 +21,10 @@ Dreiteilige Spielgeld-Münzen für den 3D-Druck – **Rand plus zwei Mittel-Häl
 
 Alles läuft im Browser. Es gibt keinen Server, keine Anmeldung, und keine Daten verlassen den Rechner. Einstellungen bleiben im Browser gespeichert und lassen sich als JSON sichern.
 
+## Schalen-Generator
+
+Unter [`schalen/`](schalen/) liegt ein zweiter Generator für Münz-, Token- und Ressourcenschalen: rechteckig, rund oder sechseckig, mit Fächern bzw. Sektoren, Ausrollrundung am Fachboden, gerundeten Kanten, Außenwand-Schräge, Stapelfuß und Griffmulden. Export als ZIP mit STL. Er nutzt denselben Rechenkern (manifold-3d) und liegt auf GitHub Pages unter https://stefan-hanke.github.io/coin-configurator/schalen/.
+
 ## Drucken – kurz
 
 Ausführliche Drucktipps, passend zu den eigenen Einstellungen, stehen im Konfigurator unter **Drucktipps** und in der `LIESMICH.txt` im ZIP.
@@ -48,6 +52,7 @@ python3 -m http.server 8000
 | `presets.js` | Vorlagen |
 | `assets.js` | eingebettete WebAssembly von manifold-3d, Schriften, Motive |
 | `manifold.js` | JavaScript-Teil von manifold-3d |
+| `schalen/` | Schalen-Generator (`index.html`, `app.js`, `schalen-core.js`) |
 
 ## Lizenz
 

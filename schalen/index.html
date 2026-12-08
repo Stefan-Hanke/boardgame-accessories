@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schalen-Generator</title>
+<meta name="claude:search" content="Parametrischer Generator für Brettspiel-Schalen zum 3D-Druck: Münz-, Token- und Ressourcenschalen in rechteckiger, runder oder sechseckiger Form mit Fächern, Ausrollrundung, Stapelfuß und Griffmulden. Links eine drehbare 3D-Vorschau in Messing, rechts die Einstellungen, Export als ZIP mit STL-Datei.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bitter:wght@600;800&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: Werkstatt für Spielzubehör – sachlich, warm, metallisch; gleiche Familie wie der Münz-Konfigurator.
+   IDEA: Setzkasten/Sortierschale: links die Schale in 3D, rechts die Stellschrauben.
+   PICTURE: die live gerechnete Schale, drehbar, mit Draufsicht und Schnitt.
+   COLOUR+TYPE: Ruß-Schwarz, Messing, Kupfer-Akzent; Bitter (Slab) + Source Sans 3.
+   LAYOUT: Viewer klebt links, Einstellungen scrollen rechts; unter 900 px gestapelt. */
+:root{color-scheme:dark;--bg:#15110e;--panel:#1f1813;--panel2:#271f19;--line:#3a2e24;--ink:#efe4cf;--muted:#b9a98d;--brass:#c9a55c;--hi:#e8c77a;--cu:#c8643a;--warn:#e9a23b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1{font-family:Bitter,Georgia,serif;font-weight:800;line-height:1.05;text-wrap:balance;margin:0;color:var(--hi)}
+button,input,select{font:inherit;color:inherit}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+a{color:var(--hi)}
+.top{padding:22px max(4vw,16px) 14px;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:baseline}
+.top h1{font-size:clamp(28px,4vw,42px)}.top p{margin:0;color:var(--muted);max-width:70ch}
+.app{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:20px;padding:0 max(4vw,16px) 40px;align-items:start}
+.stagecol{position:sticky;top:12px}
+.view{position:relative;height:min(68vh,640px);min-height:340px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 40% 30%,#2c231c 0%,#15110e 70%)}
+.view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.status{position:absolute;left:14px;top:12px;font-size:14px;color:var(--muted);background:#15110ecc;padding:4px 10px;border-radius:8px}
+.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#231b15e6;cursor:pointer;font-weight:600}
+.chip[aria-pressed=true]{background:var(--brass);color:#1b140e;border-color:var(--brass)}
+.info{font-size:14px;color:var(--muted);margin-top:12px}.info b{color:var(--ink);font-weight:600}
+.warn{margin:8px 0 0;padding:8px 12px;border-left:3px solid var(--warn);background:#2a2015;color:#f3d9a6;font-size:14px;border-radius:0 8px 8px 0}
+.panel{display:flex;flex-direction:column;gap:10px}
+details.sec{background:var(--panel);border:1px solid var(--line);border-radius:12px}
+details.sec>summary{cursor:pointer;list-style:none;padding:14px 16px;font:800 18px Bitter,Georgia,serif;color:var(--hi);display:flex;justify-content:space-between;align-items:center;min-height:52px}
+details.sec>summary::after{content:"+";color:var(--muted);font:600 22px "Source Sans 3"}details.sec[open]>summary::after{content:"–"}
+details.sec>summary::-webkit-details-marker{display:none}
+.body{padding:2px 16px 16px;display:grid;gap:12px}
+.f{display:grid;gap:5px}.f>label,.f>.lb{font-size:14px;color:var(--muted)}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+input[type=number],input[type=text],select{width:100%;min-height:44px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);font-size:16px}
+input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);padding:4px}
+.unit{position:relative}.unit input{padding-right:42px}.unit i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--muted);font-size:14px;pointer-events:none}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.btn{min-height:44px;padding:0 12px;border-radius:9px;border:1px solid var(--line);background:var(--panel2);cursor:pointer;font-weight:600;font-size:15px}
+.seg button[aria-pressed=true]{background:var(--brass);color:#1b140e;border-color:var(--brass)}
+.btn.main{background:var(--cu);border-color:var(--cu);color:#fff;font-size:16px;min-height:50px}
+.check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:22px;height:22px;accent-color:var(--brass)}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.tips{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45;color:var(--muted)}.tips b{color:var(--ink)}
+@media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stagecol{position:static}.view{height:52vh}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Schalen-Generator</h1>
+  <p>Münz-, Token- und Ressourcenschalen für den 3D-Druck – mit Fächern, Ausrollrundung und Stapelfuß, stützenfrei. Einstellen, ansehen, als ZIP mit STL speichern. <a href="../">Zum Münz-Konfigurator</a></p>
+</header>
+<main class="app">
+  <section class="stagecol" aria-label="Vorschau">
+    <div class="view" id="view">
+      <div class="status" id="status">Rechenkern wird geladen …</div>
+      <div class="tools">
+        <button class="chip" id="v3d" aria-pressed="true">Schräg</button>
+        <button class="chip" id="vtop" aria-pressed="false">Draufsicht</button>
+        <button class="chip" id="cut" aria-pressed="false">Schnitt</button>
+      </div>
+    </div>
+    <div class="info" id="info"></div>
+    <div id="warns"></div>
+  </section>
+  <aside class="panel" id="panel" aria-label="Einstellungen"></aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
