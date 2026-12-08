@@ -2,7 +2,7 @@
 
 Dreiteilige Spielgeld-Münzen für den 3D-Druck – **Rand plus zwei Mittel-Hälften, alles stützenfrei**. Im Browser einstellen, in 3D ansehen, als ZIP mit STL-Dateien speichern.
 
-**Direkt benutzen:** https://stefan-hanke.github.io/coin-configurator/
+**Direkt benutzen:** Münzen https://stefan-hanke.github.io/boardgame-accessories/ · Schalen https://stefan-hanke.github.io/boardgame-accessories/schalen/
 
 ![Münz-Konfigurator](docs/screenshot.png)
 
@@ -23,7 +23,7 @@ Alles läuft im Browser. Es gibt keinen Server, keine Anmeldung, und keine Daten
 
 ## Schalen-Generator
 
-Unter [`schalen/`](schalen/) liegt ein zweiter Generator für Münz-, Token- und Ressourcenschalen: rechteckig, rund oder sechseckig, mit Fächern bzw. Sektoren, Ausrollrundung am Fachboden, gerundeten Kanten, Außenwand-Schräge, Stapelfuß und Griffmulden. Export als ZIP mit STL. Er nutzt denselben Rechenkern (manifold-3d) und liegt auf GitHub Pages unter https://stefan-hanke.github.io/coin-configurator/schalen/.
+Unter [`schalen/`](schalen/) liegt ein zweiter Generator für Münz-, Token- und Ressourcenschalen: rechteckig, rund oder sechseckig, mit Fächern bzw. Sektoren, Ausrollrundung am Fachboden, gerundeten Kanten, Außenwand-Schräge, Stapelfuß und Griffmulden. Export als ZIP mit STL. Er nutzt denselben Rechenkern (manifold-3d) und liegt auf GitHub Pages unter https://stefan-hanke.github.io/boardgame-accessories/schalen/.
 
 ## Drucken – kurz
 
