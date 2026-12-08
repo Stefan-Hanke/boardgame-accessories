@@ -154,7 +154,9 @@ function drawPrev() { for (const c of document.querySelectorAll("canvas[data-uvp
 const OPEN = new Set(LS.get("mk.open") || ["vorlage", "werte", "texte"]);
 if (!LS.get("mk.seen-texte")) { OPEN.add("texte"); LS.set("mk.seen-texte", 1); }
 if (!LS.get("mk.seen-form")) { OPEN.add("form"); LS.set("mk.seen-form", 1); }
-const num = (p, label, o = {}) => `<div class="f"><label for="i-${p}">${label}</label><div class="unit"><input type="number" id="i-${p}" data-p="${p}" value="${esc(getP(cfg, p))}" step="${o.step || 0.1}" min="${o.min ?? 0}" max="${o.max ?? 999}" inputmode="decimal"><i>${o.unit ?? "mm"}</i></div></div>`;
+// eigene −/+-Knöpfe statt der Browser-Pfeile
+const stp = (id, label, col = false) => `<span class="stp${col ? " col" : ""}"><button type="button" tabindex="-1" data-step="${col ? 1 : -1}" data-for="${id}" aria-label="${label} ${col ? "erhöhen" : "verringern"}">${col ? "+" : "−"}</button><button type="button" tabindex="-1" data-step="${col ? -1 : 1}" data-for="${id}" aria-label="${label} ${col ? "verringern" : "erhöhen"}">${col ? "−" : "+"}</button></span>`;
+const num = (p, label, o = {}) => `<div class="f"><label for="i-${p}">${label}</label><div class="unit"><input type="number" id="i-${p}" data-p="${p}" value="${esc(getP(cfg, p))}" step="${o.step || 0.1}" min="${o.min ?? 0}" max="${o.max ?? 999}" inputmode="decimal"><i>${o.unit ?? "mm"}</i>${stp("i-" + p, label)}</div></div>`;
 const txt = (p, label, ph = "") => `<div class="f"><label for="i-${p}">${label}</label><input type="text" id="i-${p}" data-p="${p}" value="${esc(getP(cfg, p))}" placeholder="${esc(ph)}"></div>`;
 const chk = (p, label) => `<label class="check"><input type="checkbox" data-p="${p}" ${getP(cfg, p) ? "checked" : ""}>${label}</label>`;
 const seg = (p, label, opts) => `<div class="f"><span class="lb">${label}</span><div class="seg">${opts.map(([v, l]) => `<button type="button" data-p="${p}" data-v="${v}" aria-pressed="${getP(cfg, p) === v}">${l}</button>`).join("")}</div></div>`;
@@ -276,7 +278,7 @@ function render() {
     ${txt("name", "Name der Münze (für Dateinamen)")}
     <div class="row2"><button type="button" class="btn" data-act="jsonout">Einstellungen speichern</button><label class="btn" style="display:flex;align-items:center;justify-content:center">Einstellungen laden<input type="file" accept="application/json,.json" data-act="jsonin" hidden></label></div>`);
   h += sec("form", "Form", shapeForm());
-  h += sec("werte", "Werte & Größen", `<div class="vals">${cfg.values.map((v, i) => `<div class="vrow"><input type="text" data-p="values.${i}.v" value="${esc(v.v)}" aria-label="Wert ${i + 1}"><div class="unit"><input type="number" data-p="values.${i}.d" value="${esc(v.d)}" step="0.5" min="15" max="80" aria-label="Größe links–rechts ${i + 1}"><i>${cfg.shape?.type && cfg.shape.type !== "circle" ? "mm" : "Ø mm"}</i></div><input type="color" data-p="values.${i}.color" value="${esc(v.color)}" aria-label="Metallfarbe ${i + 1}"><button type="button" class="x" data-act="delval" data-i="${i}" aria-label="Wert ${esc(v.v)} entfernen" ${cfg.values.length < 2 ? "disabled" : ""}>✕</button></div>`).join("")}</div>
+  h += sec("werte", "Werte & Größen", `<div class="vals">${cfg.values.map((v, i) => `<div class="vrow"><input type="text" data-p="values.${i}.v" value="${esc(v.v)}" aria-label="Wert ${i + 1}"><div class="unit sm"><input type="number" id="i-values.${i}.d" data-p="values.${i}.d" value="${esc(v.d)}" step="0.5" min="15" max="80" aria-label="Größe links–rechts ${i + 1}"><i>${cfg.shape?.type && cfg.shape.type !== "circle" ? "mm" : "Ø mm"}</i>${stp(`i-values.${i}.d`, `Größe ${i + 1}`, true)}</div><input type="color" data-p="values.${i}.color" value="${esc(v.color)}" aria-label="Metallfarbe ${i + 1}"><button type="button" class="x" data-act="delval" data-i="${i}" aria-label="Wert ${esc(v.v)} entfernen" ${cfg.values.length < 2 ? "disabled" : ""}>✕</button></div>`).join("")}</div>
     <button type="button" class="btn" data-act="addval">Wert hinzufügen</button><p class="hint">Die Farbe gilt für Rand und Relief (Filamentwechsel), sie färbt nur die Vorschau.</p>
     <div class="f"><span class="lb">Gewicht je Münze (Rand + beide Hälften + Stahl)</span><div id="wtable">${wtTable()}</div></div>
     <div class="f"><span class="lb">Zum Vergleich: echte Münzen (Ø und Dicke in mm)</span><div id="wcmp">${wtCompare()}</div></div>
@@ -343,6 +345,12 @@ panel.addEventListener("change", async e => {
 });
 panel.addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.step) {
+    const inp = document.getElementById(b.dataset.for); if (!inp) return;
+    const st = +inp.step || 1, v = parseFloat(String(inp.value).replace(",", ".")) || 0;
+    const n = Math.min(+inp.max, Math.max(+inp.min, Math.round((v + st * +b.dataset.step) / st) * st));
+    inp.value = +n.toFixed(4); inp.dispatchEvent(new Event("input", { bubbles: true })); return;
+  }
   if (b.dataset.p && b.dataset.v !== undefined) { setP(cfg, b.dataset.p, b.dataset.v); render(); schedule(); return; }
   const act = b.dataset.act;
   if (act === "addval") { const l = cfg.values[cfg.values.length - 1]; cfg.values.push({ v: String((+l.v || 0) * 2 || 50), d: +l.d + 4, color: l.color, w: "auto" }); render(); schedule(); return; }
