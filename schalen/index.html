@@ -27,9 +27,6 @@ a{color:var(--hi)}
 .view{position:relative;height:min(68vh,640px);min-height:340px;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:radial-gradient(120% 90% at 40% 30%,#2c231c 0%,#15110e 70%)}
 .view canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .status{position:absolute;left:14px;top:12px;font-size:14px;color:var(--muted);background:#15110ecc;padding:4px 10px;border-radius:8px}
-.tools{position:absolute;left:12px;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px}
-.chip{min-height:44px;padding:0 14px;border-radius:9px;border:1px solid var(--line);background:#231b15e6;cursor:pointer;font-weight:600}
-.chip[aria-pressed=true]{background:var(--brass);color:#1b140e;border-color:var(--brass)}
 .info{font-size:14px;color:var(--muted);margin-top:12px}.info b{color:var(--ink);font-weight:600}
 .warn{margin:8px 0 0;padding:8px 12px;border-left:3px solid var(--warn);background:#2a2015;color:#f3d9a6;font-size:14px;border-radius:0 8px 8px 0}
 .panel{display:flex;flex-direction:column;gap:10px}
@@ -50,12 +47,24 @@ input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid 
 .check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:22px;height:22px;accent-color:var(--brass)}
 .hint{font-size:13px;color:var(--muted);margin:0}
 .tips{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45;color:var(--muted)}.tips b{color:var(--ink)}
-.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}
-.tab{display:flex;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
-.tab>button{min-height:44px;border:0;background:none;cursor:pointer;font-weight:600;padding:0 14px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
-.tab>.tx{padding:0 12px;color:var(--muted);border-left:1px solid var(--line);font-size:18px}.tab>.tx.arm{background:var(--cu);color:#fff;font-size:14px}
-.tab.on{background:var(--brass);border-color:var(--brass)}.tab.on>button{color:#1b140e}.tab.on>.tx{border-color:#a8874a;color:#3a2a16}
-.tadd{flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:1px dashed var(--line);background:none;cursor:pointer;font-weight:600;color:var(--muted);white-space:nowrap}
+.vtools{position:absolute;right:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.vseg{display:flex;border:1px solid #4a3c2f;border-radius:999px;background:#15110ed9;padding:3px}
+.vseg button{min-height:38px;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--muted);font-weight:600;font-size:14px;cursor:pointer}
+.vseg button[aria-pressed=true]{background:#3a2e24;color:var(--hi)}
+.vtog{min-height:44px;padding:0 14px;border:1px solid #4a3c2f;border-radius:999px;background:#15110ed9;color:var(--muted);font-weight:600;font-size:14px;cursor:pointer;display:flex;gap:7px;align-items:center}
+.vtog svg{width:17px;height:17px}.vtog[aria-pressed=true]{color:var(--hi);border-color:var(--brass)}
+.tabbar{display:flex;align-items:flex-end;gap:8px}
+.tabs{display:flex;gap:4px;overflow-x:auto;flex:1 1 auto;scrollbar-width:thin}
+.tab{display:flex;flex:none;align-items:center;border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;background:#1a1410}
+.tab>button{min-height:42px;border:0;background:none;cursor:pointer;font-weight:600;padding:0 14px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+.tab.on{background:var(--panel2);border-color:#5a4632;box-shadow:inset 0 3px 0 var(--brass)}.tab.on>button{color:var(--hi)}
+.tab>.tx{padding:0 11px;font-size:18px}.tab>.tx.arm{background:var(--cu);color:#fff;font-size:14px;border-radius:0 10px 0 0}
+.tren{width:170px;min-height:34px;margin:4px 6px;padding:4px 8px;border-radius:7px;border:1px solid var(--brass);background:var(--bg);font-size:16px}
+.tacts{display:flex;flex:none;gap:2px;padding-left:8px;margin-bottom:4px;border-left:1px solid var(--line)}
+.ib{min-height:40px;padding:0 9px;border:0;border-radius:8px;background:none;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;font-size:14px;font-weight:600}
+.ib:hover{color:var(--ink);background:var(--panel)}.ib svg{width:18px;height:18px;flex:none}
+.stagecol .view{border-top-left-radius:0}
+@media(max-width:700px){.ib span{display:none}}
 .tipsbox{margin-top:14px}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stagecol{position:static}.view{height:52vh}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
@@ -68,13 +77,19 @@ input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid 
 </header>
 <main class="app">
   <section class="stagecol" aria-label="Vorschau">
-    <div class="tabs" id="tabs" role="tablist" aria-label="Schalen"></div>
+    <div class="tabbar" id="tabbar">
+      <div class="tabs" id="tabs" role="tablist" aria-label="Schalen"></div>
+      <div class="tacts" role="toolbar" aria-label="Schalen verwalten">
+        <button type="button" class="ib" data-add="new" title="Neue Schale"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Neu</span></button>
+        <button type="button" class="ib" data-add="dup" title="Aktuelle Schale duplizieren"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg><span>Duplizieren</span></button>
+        <button type="button" class="ib" data-add="ren" title="Aktuelle Schale umbenennen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg><span>Umbenennen</span></button>
+      </div>
+    </div>
     <div class="view" id="view">
       <div class="status" id="status">Rechenkern wird geladen …</div>
-      <div class="tools">
-        <button class="chip" id="v3d" aria-pressed="true">Schräg</button>
-        <button class="chip" id="vtop" aria-pressed="false">Draufsicht</button>
-        <button class="chip" id="cut" aria-pressed="false">Schnitt</button>
+      <div class="vtools" role="toolbar" aria-label="Ansicht">
+        <div class="vseg"><button type="button" id="v3d" aria-pressed="true">Schräg</button><button type="button" id="vtop" aria-pressed="false">Draufsicht</button></div>
+        <button type="button" class="vtog" id="cut" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="M6 6l12 12M18 6L6 18" opacity="0"/><rect x="4" y="4" width="16" height="16" rx="2"/></svg>Schnitt</button>
       </div>
     </div>
     <div class="info" id="info"></div>

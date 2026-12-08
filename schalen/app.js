@@ -70,7 +70,7 @@ const ro = new ResizeObserver(() => { const w = view.clientWidth, h = view.clien
 const press = id => { for (const b of ["v3d", "vtop"]) $(b).setAttribute("aria-pressed", b === id); };
 $("v3d").onclick = () => { viewDir = [0.55, 0.75, 1]; press("v3d"); fly(...viewDir); };
 $("vtop").onclick = () => { viewDir = [0, 1, 0.0001]; press("vtop"); fly(...viewDir); };
-$("cut").onclick = e => { cut = !cut; e.currentTarget.setAttribute("aria-pressed", cut); setCut(); if (cut) { press(""); viewDir = [0.25, 0.35, 1]; fly(...viewDir); } };
+$("cut").onclick = e => { cut = !cut; e.currentTarget.setAttribute("aria-pressed", cut); setCut(); if (cut) { press(""); viewDir = [0.4, 0.6, 1]; fly(...viewDir); } };
 (function tick(now) {
   requestAnimationFrame(tick);
   if (camT) { const u = Math.min((now - camT.t0) / 900, 1); cam.position.lerpVectors(camT.from, camT.to, 1 - Math.pow(1 - u, 3)); if (u >= 1) camT = null; }
@@ -78,18 +78,31 @@ $("cut").onclick = e => { cut = !cut; e.currentTarget.setAttribute("aria-pressed
 })(0);
 
 // ---------------------------------------------------------------- Tabs
+let ren = -1;
 function renderTabs() {
   const n = state.trays.length;
-  $("tabs").innerHTML = state.trays.map((t, i) => `<div class="tab${i === state.active ? " on" : ""}"><button type="button" role="tab" aria-selected="${i === state.active}" data-tab="${i}">${esc(t.name || "Schale")}</button>${n > 1 ? `<button type="button" class="tx${delArm === i ? " arm" : ""}" data-del="${i}" aria-label="${esc(t.name || "Schale")} löschen">${delArm === i ? "Löschen?" : "×"}</button>` : ""}</div>`).join("")
-    + `<button type="button" class="tadd" data-add="new">+ Neue Schale</button><button type="button" class="tadd" data-add="dup">Duplizieren</button>`;
+  $("tabs").innerHTML = state.trays.map((t, i) => `<div class="tab${i === state.active ? " on" : ""}">${i === ren
+    ? `<input class="tren" id="tren" value="${esc(t.name || "")}" maxlength="40" aria-label="Name der Schale">`
+    : `<button type="button" role="tab" aria-selected="${i === state.active}" data-tab="${i}" title="Doppelklick: umbenennen">${esc(t.name || "Schale")}</button>`}${n > 1 && i !== ren ? `<button type="button" class="tx${delArm === i ? " arm" : ""}" data-del="${i}" aria-label="${esc(t.name || "Schale")} löschen" title="Löschen">${delArm === i ? "Löschen?" : "×"}</button>` : ""}</div>`).join("");
+  const inp = $("tren"); if (inp) { inp.focus(); inp.select(); }
+}
+function rename(ok) {
+  if (ren < 0) return;
+  const v = $("tren")?.value.trim(), i = ren; ren = -1;
+  if (ok && v) { state.trays[i].name = v; persist(); if (i === state.active) render(); }
+  renderTabs();
 }
 function select(i) {
   state.active = Math.min(Math.max(i, 0), state.trays.length - 1); cfg = state.trays[state.active];
-  matA.color.set(cfg.color); delArm = -1; render(); renderTabs(); persist(); schedule(0);
+  matA.color.set(cfg.color); delArm = -1; ren = -1; render(); renderTabs(); persist(); schedule(0);
 }
 const freeName = base => { const names = new Set(state.trays.map(t => t.name)); if (!names.has(base)) return base; let k = 2; while (names.has(`${base} ${k}`)) k++; return `${base} ${k}`; };
-$("tabs").addEventListener("click", e => {
+$("tabs").addEventListener("dblclick", e => { const b = e.target.closest("[data-tab]"); if (b) { if (+b.dataset.tab !== state.active) select(+b.dataset.tab); ren = state.active; renderTabs(); } });
+$("tabs").addEventListener("keydown", e => { if (e.target.id !== "tren") return; if (e.key === "Enter") rename(true); if (e.key === "Escape") rename(false); });
+$("tabs").addEventListener("focusout", e => { if (e.target.id === "tren") rename(true); });
+$("tabbar").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.add === "ren") { ren = state.active; renderTabs(); return; }
   if (b.dataset.tab) { if (+b.dataset.tab !== state.active) select(+b.dataset.tab); return; }
   if (b.dataset.add === "new") { const c = clone(PRESETS[DEFAULT_PRESET][1]); c.name = freeName("Schale"); state.trays.push(c); select(state.trays.length - 1); return; }
   if (b.dataset.add === "dup") { const c = clone(cfg); c.name = freeName(cfg.name + " Kopie"); state.trays.splice(state.active + 1, 0, c); select(state.active + 1); return; }
@@ -111,7 +124,7 @@ const sec = (id, title, body) => `<details class="sec" data-sec="${id}" ${OPEN.h
 function render() {
   const r = isRect(), hex = cfg.shape === "hex";
   $("panel").innerHTML = [
-    sec("vorlage", "Vorlage", `<div class="f"><label for="preset">Vorlage laden</label><select id="preset"><option value="">– auswählen –</option>${Object.entries(PRESETS).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select></div>`),
+    sec("vorlage", "Schale", `<div class="f"><label for="f-name">Name</label><input type="text" id="f-name" data-p="name" value="${esc(cfg.name)}" maxlength="40"></div><div class="f"><label for="preset">Vorlage laden</label><select id="preset"><option value="">– auswählen –</option>${Object.entries(PRESETS).map(([k, [n]]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select></div>`),
     sec("form", "Form & Maße", `${seg("shape", [["rect", "Rechteck"], ["round", "Rund"], ["hex", "Sechseck"]])}
       ${r ? `<div class="row2">${num("W", "Breite", "mm", 20, 300, 1)}${num("D", "Tiefe", "mm", 20, 300, 1)}</div>`
         : num("Dm", hex ? "Schlüsselweite (über die Flächen)" : "Durchmesser", "mm", 20, 300, 1)}
@@ -129,7 +142,7 @@ function render() {
       ${cfg.stack.on ? `<div class="row2">${num("stack.sh", "Fußhöhe", "mm", 1, 8, 0.5)}${num("stack.cl", "Spiel", "mm", 0, 1, 0.05)}</div>` : ""}
       ${chk("grip.on", "Griffmulden an zwei Seiten")}
       ${cfg.grip.on ? num("grip.r", "Muldenradius", "mm", 4, 30, 0.5) : ""}`),
-    sec("export", "Farbe & Export", `<div class="row2"><div class="f"><label for="f-name">Name</label><input type="text" id="f-name" data-p="name" value="${esc(cfg.name)}"></div><div class="f"><label for="f-color">Vorschaufarbe</label><input type="color" id="f-color" data-p="color" value="${esc(cfg.color)}"></div></div>
+    sec("export", "Farbe & Export", `<div class="f"><label for="f-color">Vorschaufarbe</label><input type="color" id="f-color" data-p="color" value="${esc(cfg.color)}"></div>
       ${state.trays.length > 1 ? `<label class="check"><input type="checkbox" id="expall" ${expAll ? "checked" : ""}> Alle ${state.trays.length} Schalen in ein ZIP</label>` : ""}
       <button class="btn main" id="dl" type="button">ZIP mit STL speichern</button>
       <div class="row2"><button class="btn" id="dljson" type="button">Einstellungen sichern</button><label class="btn" style="display:flex;align-items:center;justify-content:center">Einstellungen laden<input type="file" id="ljson" accept=".json,application/json" hidden></label></div>`),
