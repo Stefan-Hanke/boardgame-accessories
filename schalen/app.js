@@ -1,6 +1,7 @@
 import Module from "../manifold.js";
 import { WASM } from "../assets.js";
 import { createCore, DEFAULTS, stlBinary } from "./schalen-core.js";
+import { setupWebMCP } from "./webmcp.js";
 
 // ---------------------------------------------------------------- Vorlagen
 const clone = o => JSON.parse(JSON.stringify(o));
@@ -256,11 +257,46 @@ async function exportZip() {
   await saveFile((all ? "schalen" : slug(cfg.name)) + ".zip", blob);
 }
 
+// ---------------------------------------------------------------- WebMCP (Werkzeuge für KI-Agenten im Browser)
+const r1 = v => Math.round(v * 10) / 10;
+function summary(i) {
+  const c = state.trays[i]; let r = null, error = null;
+  try { r = core.build(c); } catch (e) { error = e.message; }
+  return {
+    index: i, selected: i === state.active, settings: c, error,
+    result: r && { size_mm: r.info.size.map(r1), compartments: r.info.count, compartment_mm: r.info.cell ? r.info.cell.map(r1) : null, inner_mm: r.info.inner ? r1(r.info.inner) : null, depth_mm: r1(r.info.depth), scoop_radius_mm: r1(r.info.rf), pla_g: Math.round(r.info.volume / 1000 * 1.24), warnings: r.warns },
+  };
+}
+const merge = (c, p) => { for (const [k, v] of Object.entries(p || {})) { if (v && typeof v === "object") Object.assign(c[k], v); else c[k] = v; } return c; };
+const need = () => { if (!core) throw new Error("Geometry engine is still loading, try again in a moment."); };
+const api = {
+  list() { need(); return state.trays.map((_, i) => summary(i)); },
+  presets() { return Object.entries(PRESETS).map(([key, [title]]) => ({ key, title })); },
+  add(preset, params) {
+    need(); if (preset && !PRESETS[preset]) throw new Error("Unknown preset: " + preset);
+    const c = merge(clone(PRESETS[preset || DEFAULT_PRESET][1]), params); c.name = freeName(params.name || (preset ? c.name : "Schale"));
+    state.trays.push(c); select(state.trays.length - 1); return summary(state.active);
+  },
+  select(index, name) {
+    need(); const i = Number.isInteger(index) ? index : state.trays.findIndex(t => t.name === name);
+    if (i < 0 || i >= state.trays.length) throw new Error("No such tray"); select(i); return summary(i);
+  },
+  set(index, params) {
+    need(); const i = Number.isInteger(index) ? index : state.active;
+    if (i < 0 || i >= state.trays.length) throw new Error("No such tray");
+    merge(state.trays[i], params); persist();
+    if (i === state.active) { render(); renderTabs(); clearTimeout(timer); rebuild(); } else renderTabs();
+    return summary(i);
+  },
+  async download(all) { need(); expAll = all && state.trays.length > 1; render(); await exportZip(); return { ok: true, note: "ZIP offered to the user for download." }; },
+};
+
 // ---------------------------------------------------------------- Start
 render(); renderTabs();
 (async () => {
   try {
     const W = await Module({ wasmBinary: new Uint8Array(b64buf(WASM)) }); W.setup();
     core = createCore(W); schedule(0);
+    if (setupWebMCP(api)) console.info("WebMCP: Werkzeuge angemeldet");
   } catch (err) { status("Rechenkern konnte nicht geladen werden."); console.error(err); }
 })();
