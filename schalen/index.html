@@ -50,6 +50,13 @@ input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid 
 .check{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}.check input{width:22px;height:22px;accent-color:var(--brass)}
 .hint{font-size:13px;color:var(--muted);margin:0}
 .tips{margin:0;padding-left:18px;display:grid;gap:6px;font-size:14px;line-height:1.45;color:var(--muted)}.tips b{color:var(--ink)}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}
+.tab{display:flex;flex:none;border:1px solid var(--line);border-radius:10px;background:var(--panel);overflow:hidden}
+.tab>button{min-height:44px;border:0;background:none;cursor:pointer;font-weight:600;padding:0 14px;white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis}
+.tab>.tx{padding:0 12px;color:var(--muted);border-left:1px solid var(--line);font-size:18px}.tab>.tx.arm{background:var(--cu);color:#fff;font-size:14px}
+.tab.on{background:var(--brass);border-color:var(--brass)}.tab.on>button{color:#1b140e}.tab.on>.tx{border-color:#a8874a;color:#3a2a16}
+.tadd{flex:none;min-height:44px;padding:0 14px;border-radius:10px;border:1px dashed var(--line);background:none;cursor:pointer;font-weight:600;color:var(--muted);white-space:nowrap}
+.tipsbox{margin-top:14px}
 @media(max-width:900px){.app{grid-template-columns:minmax(0,1fr)}.stagecol{position:static}.view{height:52vh}}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -57,10 +64,11 @@ input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid 
 <body>
 <header class="top">
   <h1>Schalen-Generator</h1>
-  <p>Münz-, Token- und Ressourcenschalen für den 3D-Druck – mit Fächern, Ausrollrundung und Stapelfuß, stützenfrei. Einstellen, ansehen, als ZIP mit STL speichern. <a href="../">Zum Münz-Konfigurator</a></p>
+  <p>Münz-, Token- und Ressourcenschalen für den 3D-Druck – mit Fächern, Ausrollrundung und Stapelfuß, stützenfrei. Mehrere Schalen als Tabs, einzeln oder gemeinsam als ZIP mit STL speichern. <a href="../">Zum Münz-Konfigurator</a></p>
 </header>
 <main class="app">
   <section class="stagecol" aria-label="Vorschau">
+    <div class="tabs" id="tabs" role="tablist" aria-label="Schalen"></div>
     <div class="view" id="view">
       <div class="status" id="status">Rechenkern wird geladen …</div>
       <div class="tools">
@@ -71,6 +79,7 @@ input[type=color]{width:100%;min-height:44px;border-radius:9px;border:1px solid 
     </div>
     <div class="info" id="info"></div>
     <div id="warns"></div>
+    <details class="sec tipsbox" data-sec="tipps"><summary>Drucktipps</summary><div class="body" id="tipsbody"></div></details>
   </section>
   <aside class="panel" id="panel" aria-label="Einstellungen"></aside>
 </main>

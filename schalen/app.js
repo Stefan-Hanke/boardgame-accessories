@@ -15,7 +15,13 @@ const PRESETS = {
 const DEFAULT_PRESET = "muenzen3";
 function normalize(c) { const d = clone(DEFAULTS); if (!c || typeof c !== "object") return d; for (const k in d) if (c[k] !== undefined) d[k] = (d[k] && typeof d[k] === "object") ? { ...d[k], ...c[k] } : c[k]; return d; }
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } } };
-let cfg = normalize(LS.get("sg.cfg") || PRESETS[DEFAULT_PRESET][1]), core = null, last = null, timer = null;
+// Mehrere Schalen als Tabs: { trays: [cfg, …], active }
+const S0 = LS.get("sg.state");
+let state = S0 && Array.isArray(S0.trays) && S0.trays.length
+  ? { trays: S0.trays.map(normalize), active: Math.min(Math.max(S0.active | 0, 0), S0.trays.length - 1) }
+  : { trays: [normalize(LS.get("sg.cfg") || PRESETS[DEFAULT_PRESET][1])], active: 0 };
+let cfg = state.trays[state.active], core = null, last = null, timer = null, expAll = false, delArm = -1, delTimer = null;
+const persist = () => LS.set("sg.state", state);
 
 // ---------------------------------------------------------------- Helfer
 const $ = id => document.getElementById(id);
@@ -71,6 +77,29 @@ $("cut").onclick = e => { cut = !cut; e.currentTarget.setAttribute("aria-pressed
   ctr.update(); renderer.render(scene, cam);
 })(0);
 
+// ---------------------------------------------------------------- Tabs
+function renderTabs() {
+  const n = state.trays.length;
+  $("tabs").innerHTML = state.trays.map((t, i) => `<div class="tab${i === state.active ? " on" : ""}"><button type="button" role="tab" aria-selected="${i === state.active}" data-tab="${i}">${esc(t.name || "Schale")}</button>${n > 1 ? `<button type="button" class="tx${delArm === i ? " arm" : ""}" data-del="${i}" aria-label="${esc(t.name || "Schale")} löschen">${delArm === i ? "Löschen?" : "×"}</button>` : ""}</div>`).join("")
+    + `<button type="button" class="tadd" data-add="new">+ Neue Schale</button><button type="button" class="tadd" data-add="dup">Duplizieren</button>`;
+}
+function select(i) {
+  state.active = Math.min(Math.max(i, 0), state.trays.length - 1); cfg = state.trays[state.active];
+  matA.color.set(cfg.color); delArm = -1; render(); renderTabs(); persist(); schedule(0);
+}
+const freeName = base => { const names = new Set(state.trays.map(t => t.name)); if (!names.has(base)) return base; let k = 2; while (names.has(`${base} ${k}`)) k++; return `${base} ${k}`; };
+$("tabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.tab) { if (+b.dataset.tab !== state.active) select(+b.dataset.tab); return; }
+  if (b.dataset.add === "new") { const c = clone(PRESETS[DEFAULT_PRESET][1]); c.name = freeName("Schale"); state.trays.push(c); select(state.trays.length - 1); return; }
+  if (b.dataset.add === "dup") { const c = clone(cfg); c.name = freeName(cfg.name + " Kopie"); state.trays.splice(state.active + 1, 0, c); select(state.active + 1); return; }
+  if (b.dataset.del) {
+    const i = +b.dataset.del; clearTimeout(delTimer);
+    if (delArm !== i) { delArm = i; renderTabs(); delTimer = setTimeout(() => { delArm = -1; renderTabs(); }, 3000); return; }
+    state.trays.splice(i, 1); select(i < state.active ? state.active - 1 : Math.min(state.active, state.trays.length - 1));
+  }
+});
+
 // ---------------------------------------------------------------- Einstellungen
 const isRect = () => cfg.shape === "rect";
 const num = (p, label, unit, min, max, step, hint) => `<div class="f"><label for="f-${p}">${label}</label><div class="unit"><input type="number" id="f-${p}" data-p="${p}" value="${getP(cfg, p)}" min="${min}" max="${max}" step="${step}" inputmode="decimal">${unit ? `<i>${unit}</i>` : ""}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</div>`;
@@ -101,10 +130,11 @@ function render() {
       ${chk("grip.on", "Griffmulden an zwei Seiten")}
       ${cfg.grip.on ? num("grip.r", "Muldenradius", "mm", 4, 30, 0.5) : ""}`),
     sec("export", "Farbe & Export", `<div class="row2"><div class="f"><label for="f-name">Name</label><input type="text" id="f-name" data-p="name" value="${esc(cfg.name)}"></div><div class="f"><label for="f-color">Vorschaufarbe</label><input type="color" id="f-color" data-p="color" value="${esc(cfg.color)}"></div></div>
+      ${state.trays.length > 1 ? `<label class="check"><input type="checkbox" id="expall" ${expAll ? "checked" : ""}> Alle ${state.trays.length} Schalen in ein ZIP</label>` : ""}
       <button class="btn main" id="dl" type="button">ZIP mit STL speichern</button>
       <div class="row2"><button class="btn" id="dljson" type="button">Einstellungen sichern</button><label class="btn" style="display:flex;align-items:center;justify-content:center">Einstellungen laden<input type="file" id="ljson" accept=".json,application/json" hidden></label></div>`),
-    sec("tipps", "Drucktipps", `<ul class="tips">${tips().map(t => `<li>${t}</li>`).join("")}</ul>`),
   ].join("");
+  $("tipsbody").innerHTML = `<ul class="tips">${tips().map(t => `<li>${t}</li>`).join("")}</ul>`;
 }
 function tips() {
   return [
@@ -126,29 +156,37 @@ function info(r) {
 function schedule(ms = 200) { clearTimeout(timer); status("rechnet …"); timer = setTimeout(rebuild, ms); }
 function rebuild() {
   timer = null; if (!core) return;
-  try { const r = core.build(cfg); last = r; show(r); info(r); status(""); LS.set("sg.cfg", cfg); }
+  try { const r = core.build(cfg); last = r; show(r); info(r); status(""); persist(); }
   catch (err) { status(""); $("warns").innerHTML = `<div class="warn">${esc(err.message || "Fehler beim Rechnen – Werte prüfen.")}</div>`; console.error(err); }
 }
 
 $("panel").addEventListener("toggle", e => { const d = e.target.closest?.("details.sec"); if (d) d.open ? OPEN.add(d.dataset.sec) : OPEN.delete(d.dataset.sec); }, true);
 $("panel").addEventListener("input", e => {
-  const t = e.target, p = t.dataset.p; if (!p) return;
+  const t = e.target, p = t.dataset.p;
+  if (t.id === "expall") { expAll = t.checked; return; }
+  if (!p) return;
   if (t.type === "checkbox") { setP(cfg, p, t.checked); render(); schedule(0); return; }
   if (t.type === "number") { const v = parseFloat(String(t.value).replace(",", ".")); if (!isFinite(v)) return; const lo = +t.min, hi = +t.max; setP(cfg, p, Math.min(hi, Math.max(lo, v))); schedule(); return; }
   setP(cfg, p, t.value);
-  if (p === "color") { matA.color.set(t.value); LS.set("sg.cfg", cfg); return; }
-  LS.set("sg.cfg", cfg);
+  if (p === "name") renderTabs();
+  if (p === "color") { matA.color.set(t.value); persist(); return; }
+  persist();
 });
 $("panel").addEventListener("change", e => {
   const t = e.target;
-  if (t.id === "preset" && PRESETS[t.value]) { cfg = clone(PRESETS[t.value][1]); render(); schedule(0); return; }
-  if (t.id === "ljson" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try { cfg = normalize(JSON.parse(fr.result)); render(); schedule(0); } catch (_) { status("Datei konnte nicht gelesen werden."); } }; fr.readAsText(t.files[0]); t.value = ""; }
+  if (t.id === "preset" && PRESETS[t.value]) { const c = clone(PRESETS[t.value][1]); c.name = freeName(c.name); state.trays[state.active] = c; select(state.active); return; }
+  if (t.id === "ljson" && t.files[0]) { const fr = new FileReader(); fr.onload = () => { try {
+    const j = JSON.parse(fr.result);
+    if (Array.isArray(j?.trays) && j.trays.length) state = { trays: j.trays.map(normalize), active: Math.min(Math.max(j.active | 0, 0), j.trays.length - 1) };
+    else state.trays.push(normalize(j)), state.active = state.trays.length - 1;
+    select(state.active);
+  } catch (_) { status("Datei konnte nicht gelesen werden."); } }; fr.readAsText(t.files[0]); t.value = ""; }
 });
 $("panel").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.seg) { setP(cfg, b.dataset.seg, b.dataset.v); render(); schedule(0); return; }
   if (b.id === "dl") exportZip();
-  if (b.id === "dljson") saveFile(slug(cfg.name) + ".json", JSON.stringify(cfg, null, 1));
+  if (b.id === "dljson") saveFile((state.trays.length > 1 ? "schalen" : slug(cfg.name)) + ".json", JSON.stringify(state, null, 1));
 });
 
 // ---------------------------------------------------------------- Export
@@ -164,36 +202,44 @@ async function saveFile(filename, data) {
   try { await dl.save({ filename, data }); status("Gespeichert."); setTimeout(() => status(""), 2500); }
   catch (err) { status({ declined: "Speichern abgebrochen.", rate_limited: "Bitte kurz warten und noch einmal versuchen.", host_unavailable: "Diese App kann keine Dateien speichern – im Browser öffnen." }[err?.code] || "Speichern nicht möglich."); }
 }
-function readme(base) {
-  const I = last.info, S = I.size;
-  return `${cfg.name} – Schalen-Generator
-${"=".repeat(cfg.name.length + 20)}
-
+function readme(items) {
+  const one = ({ c, r, file }) => { const I = r.info, S = I.size; return `${c.name}
+${"-".repeat(c.name.length)}
+Datei: ${file}
 Außenmaß: ${de(S[0])} × ${de(S[1])} × ${de(S[2])} mm
 ${I.cell ? `Fächer: ${I.count} je ${de(I.cell[0])} × ${de(I.cell[1])} mm` : `Fächer: ${I.count}, innen ${de(I.inner)} mm`}, Fachtiefe ${de(I.depth)} mm
 Gewicht massiv gerechnet: ca. ${de(I.volume / 1000 * 1.24, 0)} g PLA
+`; };
+  return `Schalen-Generator
+=================
 
-Dateien
-- ${base}.stl          Schale, liegt richtig: Boden aufs Bett, ohne Stützen
-- einstellungen.json   alle Einstellungen, im Generator unter „Einstellungen laden“ wieder öffnen
+${items.map(one).join("\n")}
+Alle STL-Dateien liegen richtig: Boden aufs Bett, ohne Stützen.
+einstellungen.json: alle Einstellungen, im Generator unter „Einstellungen laden“ wieder öffnen.
 
 Drucktipps
 ${tips().map(t => "- " + t.replace(/<[^>]+>/g, "")).join("\n")}
 `;
 }
 async function exportZip() {
-  if (!last) return;
+  if (!core || !last) return;
   status("ZIP wird gepackt …");
-  const base = slug(cfg.name), zip = new JSZip();
-  zip.file(`${base}.stl`, stlBinary(last.mesh, cfg.name));
-  zip.file("einstellungen.json", JSON.stringify(cfg, null, 1));
-  zip.file("LIESMICH.txt", readme(base));
+  const all = expAll && state.trays.length > 1, list = all ? state.trays : [cfg], zip = new JSZip(), used = new Set(), items = [];
+  try {
+    for (const c of list) {
+      const r = c === cfg ? last : core.build(c);
+      let b = slug(c.name), k = 2; while (used.has(b)) b = `${slug(c.name)}-${k++}`; used.add(b);
+      zip.file(`${b}.stl`, stlBinary(r.mesh, c.name)); items.push({ c, r, file: `${b}.stl` });
+    }
+  } catch (err) { status(""); $("warns").innerHTML = `<div class="warn">${esc("Export: " + (err.message || "Fehler beim Rechnen"))}</div>`; return; }
+  zip.file("einstellungen.json", JSON.stringify(all ? state : { trays: [cfg], active: 0 }, null, 1));
+  zip.file("LIESMICH.txt", readme(items));
   const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", compressionOptions: { level: 3 } });
-  await saveFile(base + ".zip", blob);
+  await saveFile((all ? "schalen" : slug(cfg.name)) + ".zip", blob);
 }
 
 // ---------------------------------------------------------------- Start
-render();
+render(); renderTabs();
 (async () => {
   try {
     const W = await Module({ wasmBinary: new Uint8Array(b64buf(WASM)) }); W.setup();
